@@ -6,10 +6,13 @@ Um editor de vídeo e um gravador de jogos para Windows. De graça, sem conta, s
 
 ## Baixar
 
-| | |
-|---|---|
-| **[Klipa Editor](../../releases/latest/download/Instalar-Klipa-Editor.exe)** | Corta, monta e exporta seus vídeos. |
-| **[Klipa Recorder](../../releases/latest/download/Instalar-Klipa-Recorder.exe)** | Salva os últimos minutos do jogo com um botão. |
+### [Baixar o Klipa Editor](../../releases/latest/download/Instalar-Klipa-Editor.exe)
+
+Corta, monta e exporta seus vídeos.
+
+### [Baixar o Klipa Recorder](../../releases/latest/download/Instalar-Klipa-Recorder.exe)
+
+Salva os últimos minutos do jogo com um botão.
 
 São independentes: baixe um ou os dois. Com os dois instalados, os clipes do Recorder aparecem no Editor.
 
