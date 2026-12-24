@@ -1,0 +1,12 @@
+name: Ideia
+description: Algo que faria o Klipa melhor
+labels: [ideia]
+body:
+  - type: dropdown
+    id: programa
+    attributes: { label: "Para qual programa?", options: [Klipa Editor, Klipa Recorder, Os dois] }
+    validations: { required: true }
+  - type: textarea
+    id: ideia
+    attributes: { label: "Qual é a ideia?" }
+    validations: { required: true }

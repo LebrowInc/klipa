@@ -1,0 +1,25 @@
+name: Problema
+description: Algo não funcionou
+labels: [problema]
+body:
+  - type: dropdown
+    id: programa
+    attributes: { label: "Qual programa?", options: [Klipa Editor, Klipa Recorder, Instalador] }
+    validations: { required: true }
+  - type: textarea
+    id: oque
+    attributes: { label: "O que aconteceu?", placeholder: "O que você fez, o que esperava e o que apareceu" }
+    validations: { required: true }
+  - type: input
+    id: versao
+    attributes: { label: "Versão do Klipa", placeholder: "0.8.0" }
+    validations: { required: true }
+  - type: input
+    id: pc
+    attributes: { label: "Windows e placa de vídeo", placeholder: "Windows 11, RTX 3060" }
+  - type: textarea
+    id: registro
+    attributes:
+      label: Registro de erros
+      description: "Fica em %LOCALAPPDATA%\\Klipa\\registro.txt. Tire caminhos e nomes que você não queira mostrar."
+      render: text

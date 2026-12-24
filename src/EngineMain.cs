@@ -1,0 +1,1 @@
+namespace Klipa { static class EngineMain { [System.STAThread] static int Main(string[] a) { int r = 0; System.Threading.Thread t = new System.Threading.Thread(delegate () { r = SelfTest.Run(a[0], a.Length > 1 ? a[1] : ""); }); t.SetApartmentState(System.Threading.ApartmentState.MTA); t.Start(); t.Join(); return r; } } }

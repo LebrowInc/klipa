@@ -1,0 +1,14 @@
+# saem da montagem e dos testes
+dist/
+placa/
+teste/
+# ferramentas de quem edita
+.claude/
+.vs/
+.vscode/
+# rascunhos
+opcoes-de-cor.png
+*.rsp
+*.g.resources
+Thumbs.db
+desktop.ini

@@ -1,0 +1,361 @@
+// Gravação de tela. A placa de vídeo codifica direto em pedaços curtos no disco; os antigos são apagados.
+// "Salvar os últimos minutos" só junta os pedaços prontos, sem recodificar: é rápido e não pesa no jogo.
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading;
+
+namespace Klipa
+{
+    public sealed class MonitorItem { public int Adapter, Output; public string Name; public int W, H; public override string ToString() { return Name; } }
+
+    /// <summary>Copia a imagem do monitor pela Desktop Duplication, com o ponteiro do mouse.</summary>
+    public sealed unsafe class ScreenGrabber : IDisposable
+    {
+        public Gpu Gpu; public int W, H; public Tex Desk; IntPtr output, dup; readonly bool cursor; Tex ptr; int px, py; bool pvis, inverted; long retry; public int Rot;
+        static IntPtr Factory() { Guid g = new Guid("770aae78-f26f-4dba-a829-253c83d1b387"); IntPtr f; Com.Check(Native.CreateDXGIFactory1(ref g, out f), "DXGI"); return f; }
+        public static List<MonitorItem> Monitors()
+        {
+            var r = new List<MonitorItem>(); IntPtr f = Factory();
+            for (int a = 0; ; a++)
+            {
+                IntPtr ad; if (Com.Call(f, 12, Com.N(a), &ad) < 0) break;
+                for (int o = 0; ; o++) { IntPtr ou; if (Com.Call(ad, 7, Com.N(o), &ou) < 0) break; byte* d = stackalloc byte[128]; Com.Call(ou, 7, d); RECT* rc = (RECT*)(d + 64); int w = rc->R - rc->L, h = rc->B - rc->T; r.Add(new MonitorItem { Adapter = a, Output = o, W = w, H = h, Name = "Monitor " + (r.Count + 1) + "  " + w + "×" + h + (rc->L == 0 && rc->T == 0 ? "  (principal)" : "") }); Com.Release(ref ou); }
+                Com.Release(ref ad);
+            }
+            Com.Release(ref f); return r;
+        }
+        /// <summary>Acha a placa e a saída de um monitor do Windows.</summary>
+        public static bool Find(IntPtr monitor, out int adapter, out int outp)
+        {
+            adapter = outp = 0; bool ok = false; IntPtr f = Factory(); for (int a = 0; !ok; a++) { IntPtr ad; if (Com.Call(f, 12, Com.N(a), &ad) < 0) break; for (int o = 0; !ok; o++) { IntPtr ou; if (Com.Call(ad, 7, Com.N(o), &ou) < 0) break; byte* d = stackalloc byte[128]; Com.Call(ou, 7, d); if (*(IntPtr*)(d + 88) == monitor) { adapter = a; outp = o; ok = true; } Com.Release(ref ou); } Com.Release(ref ad); } Com.Release(ref f); return ok;
+        }
+        /// <summary>Quando ligado, grava tela escura no lugar da imagem.</summary>
+        public bool Blank;
+        public ScreenGrabber(int adapter, int outp, bool showCursor)
+        {
+            cursor = showCursor; IntPtr f = Factory(), ad = IntPtr.Zero, o = IntPtr.Zero;
+            try
+            {
+                Com.Check(Com.Call(f, 12, Com.N(adapter), &ad), "Placa"); if (Com.Call(ad, 7, Com.N(outp), &o) < 0) Com.Check(Com.Call(ad, 7, Com.N(0), &o), "Monitor"); output = Com.Query(o, "00cddea8-939b-4b83-a340-a685226666cc"); if (output == IntPtr.Zero) throw new Exception("Este Windows não permite capturar a tela.");
+                Gpu = new Gpu(ad, true); if (!Gpu.Hardware) throw new Exception("A gravação de tela precisa de uma placa de vídeo ativa."); Open();
+            }
+            finally { Com.Release(ref o); Com.Release(ref ad); Com.Release(ref f); }
+        }
+        void Open()
+        {
+            IntPtr d; Com.Check(Com.Call(output, 22, (void*)Gpu.Device, &d), "Captura da tela"); dup = d; int* q = stackalloc int[9]; Com.Call(dup, 7, q); Rot = Math.Max(0, q[7] - 1);
+            int w = q[0], h = q[1]; if (W == 0) { W = w; H = h; }
+        }
+        /// <summary>Atualiza Desk com o que mudou. Não espera.</summary>
+        public void Grab()
+        {
+            if (dup == IntPtr.Zero) { if (Environment.TickCount - retry < 250) return; retry = Environment.TickCount; try { Open(); } catch (HResultException) { return; } }
+            byte* fi = stackalloc byte[48]; IntPtr res; int hr = Com.Call(dup, 8, Com.N(0), fi, &res);
+            if (hr == unchecked((int)0x887A0027)) return; // nada mudou
+            if (hr < 0) { Com.Release(ref dup); retry = Environment.TickCount; return; }
+            long mouse = *(long*)(fi + 8), present = *(long*)fi; if (mouse != 0) { px = *(int*)(fi + 24); py = *(int*)(fi + 28); pvis = *(int*)(fi + 32) != 0; int ss = *(int*)(fi + 44); if (ss > 0 && cursor) Shape(ss); }
+            if (present != 0 || Desk == null)
+            {
+                IntPtr t = Com.Query(res, "6f15aaf2-d208-4e89-9ab4-489535d34f9c"); TexDesc d = Gpu.Describe(t); if (d.Format == Gpu.BGRA) { Gpu.Ensure(ref Desk, (int)d.W, (int)d.H, Gpu.BGRA, false); Gpu.CopyFrom(t, 0, Desk); } Com.Release(ref t);
+            }
+            Com.Release(ref res); Com.Call(dup, 14);
+        }
+        void Shape(int size)
+        {
+            byte[] b = new byte[size]; int req; int* si = stackalloc int[6]; fixed (byte* p = b) if (Com.Call(dup, 11, Com.N(size), p, &req, si) < 0) return;
+            int type = si[0], w = si[1], h = si[2], pitch = si[3]; if (type == 1) h /= 2; if (w <= 0 || h <= 0) return; byte[] o = new byte[w * h * 4]; inverted = false;
+            for (int y = 0; y < h; y++) for (int x = 0; x < w; x++)
+                {
+                    int i = (y * w + x) * 4;
+                    if (type == 1) { int bit = 0x80 >> (x & 7); bool an = (b[y * pitch + x / 8] & bit) != 0, xo = (b[(y + h) * pitch + x / 8] & bit) != 0; if (!an) { o[i] = o[i + 1] = o[i + 2] = (byte)(xo ? 255 : 0); o[i + 3] = 255; } else if (xo) { o[i] = o[i + 1] = o[i + 2] = 200; o[i + 3] = 255; } }
+                    else { int s = y * pitch + x * 4; int a = type == 4 ? (b[s + 3] == 0 ? 255 : (b[s] | b[s + 1] | b[s + 2]) != 0 ? 255 : 0) : b[s + 3]; o[i] = (byte)(b[s] * a / 255); o[i + 1] = (byte)(b[s + 1] * a / 255); o[i + 2] = (byte)(b[s + 2] * a / 255); o[i + 3] = (byte)a; }
+                }
+            Gpu.Ensure(ref ptr, w, h, Gpu.BGRA, false); fixed (byte* p = o) Gpu.Upload(ptr, (IntPtr)p, w * 4);
+        }
+        /// <summary>Desenha a tela (e o ponteiro) no destino, encaixando com barras se a proporção mudar.</summary>
+        public void Draw(Tex dst)
+        {
+            Gpu.Target(dst); Gpu.Clear(dst, 0, 0, 0, 1); if (Desk == null || Blank) return; int dw = Rot % 2 == 1 ? Desk.H : Desk.W, dh = Rot % 2 == 1 ? Desk.W : Desk.H;
+            double k = Math.Min((double)dst.W / dw, (double)dst.H / dh), w = dw * k / dst.W, h = dh * k / dst.H; float[] c = new float[Gpu.ConstCount]; c[0] = (float)(2 * w); c[3] = (float)(-2 * h); c[10] = c[11] = 1; c[13] = 1;
+            if (Rot != 0) { c[12] = Rot; c[13] = 0; c[14] = 1; c[30] = Desk.W; c[31] = Desk.H; c[51] = (float)dw / dh; c[56] = dst.W; c[57] = dst.H; Gpu.Draw("Main", c, Desk, null, Blend.None); } else Gpu.Draw("Copy", c, Desk, null, Blend.None);
+            if (!cursor || !pvis || ptr == null) return; double pw = ptr.W / (double)dw * w, ph = ptr.H / (double)dh * h; Array.Clear(c, 0, c.Length); c[0] = (float)(2 * pw); c[3] = (float)(-2 * ph); c[4] = (float)(-w + 2 * w * (px + ptr.W * 0.5) / dw); c[5] = (float)(h - 2 * h * (py + ptr.H * 0.5) / dh); c[10] = c[11] = 1; c[12] = 1; c[13] = 1; Gpu.Draw("Copy", c, ptr, null, Blend.Normal);
+        }
+        public void Dispose() { Com.Release(ref dup); Com.Release(ref output); if (Desk != null) Desk.Dispose(); if (ptr != null) ptr.Dispose(); if (Gpu != null) Gpu.Dispose(); }
+    }
+
+    /// <summary>Compressão de som sem perda, na mesma ideia do FLAC: prevê cada amostra pelas anteriores e guarda só o erro, em poucos bits.</summary>
+    public static class Aperto
+    {
+        const int Block = 4096, Esc = 24;
+        sealed class Bits
+        {
+            public byte[] B; public int At; ulong acc; int n; public Bits(byte[] b, int at) { B = b; At = at; }
+            public void Put(uint v, int c) { while (c > 0) { int k = Math.Min(c, 24); acc = acc << k | (v >> (c - k) & (1u << k) - 1); n += k; c -= k; while (n >= 8) { if (At == B.Length) Array.Resize(ref B, B.Length * 2); B[At++] = (byte)(acc >> (n - 8)); n -= 8; } } }
+            public void End() { if (n > 0) Put(0, 8 - n); }
+            public uint Get(int c) { uint v = 0; while (c > 0) { if (n == 0) { acc = At < B.Length ? B[At++] : (byte)0; n = 8; } int k = Math.Min(c, n); v = v << k | (uint)(acc >> (n - k) & (1u << k) - 1); n -= k; c -= k; } return v; }
+        }
+        static int Guess(int[] s, int i, int order) { return order == 0 ? 0 : order == 1 ? s[i - 1] : 2 * s[i - 1] - s[i - 2]; }
+        /// <summary>Melhor previsão do bloco e quanto erro sobra com ela.</summary>
+        static long Cost(int[] s, int n, out int order) { long[] c = new long[3]; for (int i = 2; i < n; i++) for (int o = 0; o < 3; o++) c[o] += Math.Abs((long)s[i] - Guess(s, i, o)); order = c[0] <= c[1] && c[0] <= c[2] ? 0 : c[1] <= c[2] ? 1 : 2; return c[order]; }
+        static void Write(Bits b, int[] s, int n)
+        {
+            int o; long c = Cost(s, n, out o); bool flat = true; for (int i = 0; i < n && flat; i++) flat = s[i] == 0; if (flat) { b.Put(3, 2); return; } int k = 0; long mean = c * 2 / n; while (mean > 1 && k < 20) { mean >>= 1; k++; } b.Put((uint)o, 2); b.Put((uint)k, 5);
+            for (int i = 0; i < n; i++) { int e = s[i] - (i < 2 ? 0 : Guess(s, i, o)); uint u = (uint)(e << 1 ^ e >> 31), q = u >> k; if (q < Esc) { b.Put((1u << (int)q) - 1 << 1, (int)q + 1); b.Put(u & (1u << k) - 1, k); } else { b.Put((1u << Esc) - 1, Esc); b.Put(u, 32); } }
+        }
+        static void Read(Bits b, int[] s, int n)
+        {
+            int o = (int)b.Get(2); if (o == 3) { Array.Clear(s, 0, n); return; } int k = (int)b.Get(5); for (int i = 0; i < n; i++) { uint q = 0; while (q < Esc && b.Get(1) == 1) q++; uint u = q < Esc ? q << k | b.Get(k) : b.Get(32); s[i] = (int)(u >> 1) ^ -(int)(u & 1); if (i >= 2) s[i] += Guess(s, i, o); }
+        }
+        /// <summary>Recebe som estéreo de 16 bits.</summary>
+        public static byte[] Pack(byte[] raw)
+        {
+            int all = raw.Length / 4; Bits b = new Bits(new byte[raw.Length / 2 + 64], 4); Buffer.BlockCopy(BitConverter.GetBytes(all), 0, b.B, 0, 4); int[] l = new int[Block], r = new int[Block], m = new int[Block], d = new int[Block];
+            for (int at = 0; at < all; at += Block)
+            { // microfone costuma ter os dois lados iguais: guardar a diferença zera um deles
+                int n = Math.Min(Block, all - at), o; for (int i = 0; i < n; i++) { int p = (at + i) * 4; l[i] = (short)(raw[p] | raw[p + 1] << 8); r[i] = (short)(raw[p + 2] | raw[p + 3] << 8); d[i] = l[i] - r[i]; m[i] = r[i] + (d[i] >> 1); } bool side = Cost(m, n, out o) + Cost(d, n, out o) < Cost(l, n, out o) + Cost(r, n, out o); b.Put(side ? 1u : 0, 1); Write(b, side ? m : l, n); Write(b, side ? d : r, n);
+            }
+            b.End(); Array.Resize(ref b.B, b.At); return b.B;
+        }
+        public static byte[] Unpack(byte[] z)
+        {
+            int all = BitConverter.ToInt32(z, 0); byte[] raw = new byte[all * 4]; Bits b = new Bits(z, 4); int[] x = new int[Block], y = new int[Block];
+            for (int at = 0; at < all; at += Block) { int n = Math.Min(Block, all - at); bool side = b.Get(1) == 1; Read(b, x, n); Read(b, y, n); for (int i = 0; i < n; i++) { int p = (at + i) * 4, r = side ? x[i] - (y[i] >> 1) : y[i], l = side ? r + y[i] : x[i]; raw[p] = (byte)l; raw[p + 1] = (byte)(l >> 8); raw[p + 2] = (byte)r; raw[p + 3] = (byte)(r >> 8); } }
+            return raw;
+        }
+    }
+
+    /// <summary>Som contínuo em pedaços de 10 s, endereçado pelo relógio da gravação.</summary>
+    sealed class PcmStore : IDisposable
+    {
+        const int Chunk = 48000 * 10; readonly string dir, tag; readonly object gate = new object(); FileStream cur; long curId = -1, next = -1, openId = -1; byte[] b = new byte[0], open;
+        public PcmStore(string d, string t) { dir = d; tag = t; } string Name(long i) { return Path.Combine(dir, tag + i + ".pcm"); } string Tight(long i) { return Path.Combine(dir, tag + i + ".som"); }
+        /// <summary>O pedaço de duas voltas atrás não muda mais: fica comprimido, sem perder nada do som.</summary>
+        void Squeeze(long i)
+        {
+            ThreadPool.QueueUserWorkItem(delegate
+            {
+                try { byte[] raw; lock (gate) { if (!File.Exists(Name(i))) return; raw = File.ReadAllBytes(Name(i)); } byte[] z = Aperto.Pack(raw); lock (gate) { if (!File.Exists(Name(i))) return; File.WriteAllBytes(Tight(i), z); File.Delete(Name(i)); } }
+                catch (Exception e) { if (!(e is DirectoryNotFoundException)) Log.Write("comprimir o som da fita", e); }
+            });
+        }
+        /// <summary>Solta o pedaço aberto para leitura depois de salvar um clipe.</summary>
+        public void Forget() { lock (gate) { open = null; openId = -1; } }
+        /// <summary>Bytes de som a partir de um ponto do pedaço. Devolve quantos leu.</summary>
+        int Read(long id, int from, byte[] r)
+        {
+            lock (gate)
+            {
+                if (File.Exists(Name(id))) { if (cur != null) cur.Flush(); int got = 0; using (FileStream f = new FileStream(Name(id), FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) if (from < f.Length) { f.Position = from; int g; while (got < r.Length && (g = f.Read(r, got, r.Length - got)) > 0) got += g; } return got; }
+                if (openId != id) { if (!File.Exists(Tight(id))) return 0; open = Aperto.Unpack(File.ReadAllBytes(Tight(id))); openId = id; } int n = Math.Max(0, Math.Min(r.Length, open.Length - from)); Buffer.BlockCopy(open, Math.Min(from, open.Length), r, 0, n); return n;
+            }
+        }
+        public void Write(float[] s, int n, double time)
+        {
+            lock (gate)
+            {
+                long at = (long)(time * 48000); if (next < 0 || Math.Abs(at - next) > 1920) next = at; if (next < 0) return; if (b.Length < n * 4) b = new byte[n * 4]; WavWriter.ToPcm(s, 0, b, n); int off = 0;
+                while (off < n) { long id = next / Chunk; if (id != curId) { if (cur != null) cur.Dispose(); cur = new FileStream(Name(id), FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite); curId = id; if (id >= 2) Squeeze(id - 2); } int p = (int)(next % Chunk), k = Math.Min(n - off, Chunk - p); cur.Position = p * 4L; cur.Write(b, off * 4, k * 4); next += k; off += k; }
+            }
+        }
+        /// <summary>Soma este som em mix (float estéreo). Onde não houve som fica silêncio.</summary>
+        public void Mix(long at, float[] mix, int n, float gain)
+        {
+            int off = 0; while (off < n)
+            {
+                long id = (at + off) / Chunk; int p = (int)((at + off) % Chunk), k = Math.Min(n - off, Chunk - p);
+                if (at + off >= 0) { byte[] r = new byte[k * 4]; int got = Read(id, p * 4, r); for (int i = 0; i < got / 2; i++) mix[off * 2 + i] += (short)(r[i * 2] | r[i * 2 + 1] << 8) / 32768f * gain; }
+                off += k;
+            }
+        }
+        public void Prune(double before) { long id = (long)(before * 48000) / Chunk; lock (gate) foreach (string f in Directory.GetFiles(dir, tag + "*").Where(x => x.EndsWith(".pcm") || x.EndsWith(".som"))) { long i; if (long.TryParse(Path.GetFileNameWithoutExtension(f).Substring(tag.Length), out i) && i < id && i != curId) try { File.Delete(f); } catch (IOException) { } } }
+        public void Dispose() { lock (gate) { if (cur != null) cur.Dispose(); cur = null; curId = -1; } }
+    }
+
+    public sealed class RecordOptions
+    {
+        public IntPtr Monitor; /* se vier, vale no lugar de Adapter e Output */ public bool Frames; public int Adapter, Output, Height, Fps = 60, Quality = 1; public bool Cursor = true, System_ = true, Mic; public string MicId; public double SysGain = 1, MicGain = 1.3; public double Minutes = 5; public string Buffer, Folder; public bool Hevc;
+        public string SysId; static int hevc; /// <summary>A placa grava HEVC e o Windows abre? Se faltar um dos dois, fica no H.264.</summary>
+        public static bool CanHevc { get { if (hevc == 0) hevc = MF.HardwareEncoder(G.HEVC) != null && MF.Opens(G.HEVC) ? 1 : 2; return hevc == 1; } }
+        /// <summary>Bits por segundo no movimento. Medido com CS2: HEVC a 80% empata com o H.264 em qualidade.</summary>
+        public static int Rate(int w, int h, int fps, int q, bool hevc) { double bpp = new[] { 0.05, 0.085, 0.14 }[Math.Max(0, Math.Min(2, q))]; return (int)(Math.Max(3e6, Math.Min(90e6, w * (double)h * Math.Pow(fps / 30.0, 0.8) * 30 * bpp)) * (hevc ? .8 : 1)); }
+    }
+
+    public sealed unsafe class Recorder : IDisposable
+    {
+        sealed class Seg { public string File; public double Start, End; public ManualResetEvent Ready = new ManualResetEvent(false); public bool Bad; }
+        readonly RecordOptions o; readonly string dir; readonly Thread th; readonly List<Seg> segs = new List<Seg>(); PcmStore sys, mic; AudioCapture cs, cm; readonly long t0 = Stopwatch.GetTimestamp(); volatile bool quit, cut; readonly ManualResetEvent wasCut = new ManualResetEvent(false);
+        public volatile string Error; public volatile bool Running; public double ManualFrom = -1; public int W, H; public volatile int Late; public string EncoderName; int saving; public event Action Changed; public double CpuMs; /* esconde a tela quando a pessoa sai do jogo */ public volatile bool Hidden; readonly List<double> frames = new List<double>(); Tex small; double nextFrame, frameAt; bool asked;
+        public string Dir { get { return dir; } } /// <summary>Instantes que têm miniatura na fita.</summary>
+        public double[] FrameTimes { get { lock (frames) return frames.ToArray(); } } public static string FrameFile(string dir, double t) { return Path.Combine(dir, "f" + (long)Math.Round(t * 1000) + ".jpg"); }
+        const double SegLen = 12;
+
+        /// <summary>Muda sem recomeçar: quanto tempo guardar e os volumes. Assim a fita que já existe não se perde.</summary>
+        public void Tune(double minutes, double sysGain, double micGain) { o.Minutes = minutes; o.SysGain = sysGain; o.MicGain = micGain; }
+        public Recorder(RecordOptions opt) { o = opt; dir = Path.Combine(o.Buffer, "sessao-" + Process.GetCurrentProcess().Id + "-" + Guid.NewGuid().ToString("N").Substring(0, 5)); Directory.CreateDirectory(dir); th = new Thread(Run); th.IsBackground = true; th.Priority = ThreadPriority.AboveNormal; th.Start(); }
+        double end = -1; /// <summary>O jogo fechou: nada mais é capturado, mas o que já está na fita ainda pode ser salvo.</summary>
+        public bool Frozen { get { return end >= 0; } } public void Freeze() { if (end >= 0) return; end = Now; quit = true; }
+        public double Now { get { return end >= 0 ? end : (Stopwatch.GetTimestamp() - t0) / (double)Stopwatch.Frequency; } }
+        double FromQpc(long q100) { return q100 / 1e7 - t0 / (double)Stopwatch.Frequency; }
+        public double Available { get { lock (segs) return segs.Count == 0 ? 0 : Math.Min(Now - segs[0].Start, o.Minutes * 60); } }
+        public float SysLevel { get { return cs == null ? 0 : cs.Level; } } public float MicLevel { get { return cm == null ? 0 : cm.Level; } }
+        public bool MicFailed { get { return cm != null && cm.Error != null; } }
+
+        /// <summary>Apaga sobras de sessões que não fecharam direito.</summary>
+        public static void CleanOld(string buffer)
+        {
+            try { if (!Directory.Exists(buffer)) return; foreach (string d in Directory.GetDirectories(buffer, "sessao-*")) { int pid; string[] p = Path.GetFileName(d).Split('-'); if (p.Length < 3 || !int.TryParse(p[1], out pid)) continue; bool alive = false; try { alive = pid != Process.GetCurrentProcess().Id && Process.GetProcessById(pid).ProcessName.StartsWith("Klipa", StringComparison.OrdinalIgnoreCase); } catch (ArgumentException) { } if (!alive) Directory.Delete(d, true); } }
+            catch (Exception e) { Log.Write("limpar gravações antigas", e); }
+        }
+
+        // taxa variável: menu e cena parada quase não ocupam espaço, e a ação recebe o que precisa
+        Encoder NewEncoder(Gpu g, string file) { int r = RecordOptions.Rate(W, H, o.Fps, o.Quality, o.Hevc); Encoder.Options e = new Encoder.Options { Video = o.Hevc ? G.HEVC : G.H264, W = W, H = H, Fps = o.Fps, Bitrate = r, Rate = 1, MaxBitrate = (int)Math.Min(120e6, r * 1.6), Gop = o.Fps, Hardware = true, Realtime = true }; return new Encoder(file, e, g); }
+
+        void Run()
+        {
+            Com.InitThread(); Native.timeBeginPeriod(1); if (o.Monitor != IntPtr.Zero) { int a_, b_; if (ScreenGrabber.Find(o.Monitor, out a_, out b_)) { o.Adapter = a_; o.Output = b_; } } ScreenGrabber sg = null; Encoder cur = null, nextEnc = null; Seg seg = null, nextSeg = null; Task_ prep = null; int n = 0;
+            try
+            {
+                sg = new ScreenGrabber(o.Adapter, o.Output, o.Cursor); int dw = sg.W, dh = sg.H; if (sg.Rot % 2 == 1 && dw > dh) { int x = dw; dw = dh; dh = x; } double k = o.Height > 0 && Math.Min(dw, dh) > o.Height ? (double)o.Height / Math.Min(dw, dh) : 1; if (!o.Hevc) k = Math.Min(k, 4096.0 / Math.Max(dw, dh)); W = (int)(dw * k / 2) * 2; H = (int)(dh * k / 2) * 2;
+                if (o.Frames) small = sg.Gpu.Create(256, 144, Gpu.BGRA, true, false);
+                EncoderName = MF.HardwareEncoder(o.Hevc ? G.HEVC : G.H264); if (EncoderName == null) throw new Exception("Esta placa de vídeo não tem gravação por hardware. Sem isso a gravação contínua pesaria demais.");
+                if (o.System_) { sys = new PcmStore(dir, "s"); cs = new AudioCapture(true, o.SysId, (d, c, q) => sys.Write(d, c, FromQpc(q))); }
+                if (o.Mic) { mic = new PcmStore(dir, "m"); cm = new AudioCapture(false, o.MicId, (d, c, q) => mic.Write(d, c, FromQpc(q))); }
+                seg = new Seg { File = Path.Combine(dir, "v" + n++ + ".mp4") }; try { cur = NewEncoder(sg.Gpu, seg.File); } catch (Exception e) { if (!o.Hevc || Math.Max(W, H) > 4096) throw; Log.Write("HEVC não abriu, gravando em H.264", e); o.Hevc = false; cur = NewEncoder(sg.Gpu, seg.File); } seg.Start = Now; lock (segs) segs.Add(seg); Running = true; Raise();
+                double frame = 1.0 / o.Fps; long idx = 0; double lastPrune = 0; Stopwatch sw = new Stopwatch();
+                while (!quit)
+                {
+                    double due = seg.Start + idx * frame, now = Now; if (now < due) { int ms = (int)((due - now) * 1000); Thread.Sleep(Math.Max(ms, 1)); continue; }
+                    if (now - due > frame * 3) { long skip = (long)((now - due) / frame); Late += (int)skip; idx += skip; }
+                    sw.Restart(); sg.Blank = Hidden; sg.Grab(); Tex t = cur.NextTarget(); sg.Draw(t); cur.Submit((long)(idx * frame * 1e7)); idx++; CpuMs = CpuMs * 0.95 + sw.Elapsed.TotalMilliseconds * 0.05; double len = idx * frame;
+                    // o próximo arquivo é aberto antes da hora, fora desta thread, para não perder quadros
+                    if (prep == null && (len > SegLen - 4 || cut)) { nextSeg = new Seg { File = Path.Combine(dir, "v" + n++ + ".mp4") }; string f = nextSeg.File; prep = new Task_(delegate { nextEnc = NewEncoder(sg.Gpu, f); }); }
+                    if (prep != null && prep.Done && (len >= SegLen || cut))
+                    {
+                        if (prep.Error != null) throw prep.Error; Encoder old = cur; Seg os = seg; os.End = os.Start + len; cur = nextEnc; seg = nextSeg; seg.Start = os.End; idx = 0; nextEnc = null; nextSeg = null; prep = null; lock (segs) segs.Add(seg); if (cut) { cut = false; wasCut.Set(); } Close(old, os);
+                    }
+                    if (small != null) Frame(sg, now);
+                    if (now - lastPrune > 5) { lastPrune = now; Prune(now); }
+                }
+            }
+            catch (Exception e) { Log.Write("gravação", e); Error = e.Message; }
+            Running = false;
+            if (cur != null && seg != null) { seg.End = Now; try { cur.Finish(); } catch (Exception e) { seg.Bad = true; Log.Write("fechar pedaço", e); } cur.Dispose(); seg.Ready.Set(); }
+            if (prep != null) { prep.Wait(); if (nextEnc != null) nextEnc.Dispose(); } if (cs != null) cs.Dispose(); if (cm != null) cm.Dispose(); if (sys != null) sys.Dispose(); if (mic != null) mic.Dispose(); wasCut.Set();
+            for (int i = 0; i < 600 && Thread.VolatileRead(ref closing) > 0; i++) Thread.Sleep(10); if (small != null) small.Dispose(); if (sg != null) sg.Dispose(); Raise();
+        }
+        /// <summary>Miniaturas da fita: pede a cópia num quadro e só lê alguns quadros depois, para nunca esperar pela placa.</summary>
+        void Frame(ScreenGrabber sg, double now)
+        {
+            if (!asked) { if (now >= nextFrame && sg.Desk != null && !Hidden) { sg.Draw(small); sg.Gpu.AskBack(small); asked = true; frameAt = now; } return; }
+            if (now - frameAt < 0.05) return; byte[] b = sg.Gpu.TryBack(small); if (b == null) { if (now - frameAt > 2) asked = false; return; }
+            asked = false; nextFrame = frameAt + Math.Max(2, o.Minutes * 60 / 140); double t = frameAt;
+            ThreadPool.QueueUserWorkItem(delegate { try { Jpeg(b, 256, 144, FrameFile(dir, t)); lock (frames) frames.Add(t); } catch (Exception e) { Log.Write("miniatura", e); } });
+        }
+        static void Jpeg(byte[] b, int w, int h, string file)
+        {
+            using (var m = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppRgb)) { var l = m.LockBits(new System.Drawing.Rectangle(0, 0, w, h), System.Drawing.Imaging.ImageLockMode.WriteOnly, m.PixelFormat); Marshal.Copy(b, 0, l.Scan0, b.Length); m.UnlockBits(l); m.Save(file, System.Drawing.Imaging.ImageFormat.Jpeg); }
+        }
+        int closing; void Close(Encoder e, Seg s) { Interlocked.Increment(ref closing); ThreadPool.QueueUserWorkItem(delegate { try { e.Finish(); } catch (Exception x) { s.Bad = true; Log.Write("fechar pedaço", x); } try { e.Dispose(); } finally { s.Ready.Set(); Interlocked.Decrement(ref closing); } }); }
+        sealed class Task_ { public volatile bool Done; public Exception Error; readonly ManualResetEvent ev = new ManualResetEvent(false); public Task_(Action a) { ThreadPool.QueueUserWorkItem(delegate { try { a(); } catch (Exception e) { Error = e; } Done = true; ev.Set(); }); } public void Wait() { ev.WaitOne(10000); } }
+        void Raise() { Action a = Changed; if (a != null) a(); }
+
+        void Prune(double now)
+        {
+            if (Thread.VolatileRead(ref saving) > 0) return; double keep = now - o.Minutes * 60 - 2; if (ManualFrom >= 0) keep = Math.Min(keep, ManualFrom - 2);
+            lock (segs) while (segs.Count > 1 && segs[0].End > 0 && segs[0].End < keep && segs[0].Ready.WaitOne(0)) { try { File.Delete(segs[0].File); } catch (IOException) { break; } segs.RemoveAt(0); } lock (frames) while (frames.Count > 0 && frames[0] < keep) { try { File.Delete(FrameFile(dir, frames[0])); } catch (IOException) { } frames.RemoveAt(0); } if (sys != null) sys.Prune(keep - 5); if (mic != null) mic.Prune(keep - 5);
+        }
+
+        /// <summary>Salva os últimos segundos num MP4 e devolve o caminho. Chame fora da thread da janela.</summary>
+        public string SaveLast(double seconds) { double now = Now; return Save(Math.Max(0, now - seconds), now, "Clipe"); }
+        /// <summary>Salva um pedaço escolhido na fita, no relógio da gravação.</summary>
+        public string SaveRange(double from, double to) { return Save(Math.Max(0, from), Math.Min(Now, to), "Clipe"); }
+        /// <summary>Pasta onde o próximo clipe entra.</summary>
+        public string Folder { set { o.Folder = value; } }
+        public string StopManual() { double f = ManualFrom; ManualFrom = -1; return f < 0 ? null : Save(f, Now, "Gravação"); }
+
+        string Save(double from, double to, string label)
+        {
+            Interlocked.Increment(ref saving);
+            try
+            {
+                if (Running) { wasCut.Reset(); cut = true; wasCut.WaitOne(5000); }
+                List<Seg> use; lock (segs) use = segs.Where(s => s.End > 0 && s.End > from && s.Start < to).ToList(); foreach (Seg s in use) s.Ready.WaitOne(10000); use = use.Where(s => !s.Bad && File.Exists(s.File)).ToList(); if (use.Count == 0) throw new Exception("Ainda não há nada gravado para salvar.");
+                Directory.CreateDirectory(o.Folder); string name = Path.Combine(o.Folder, label + " " + DateTime.Now.ToString("yyyy-MM-dd HH-mm-ss")); string fin = name + ".mp4"; for (int i = 2; File.Exists(fin); i++) fin = name + " (" + i + ").mp4"; string tmp = Path.Combine(o.Folder, "." + Path.GetFileNameWithoutExtension(fin) + ".salvando.mp4");
+                try { Join(use, from, to, tmp); File.Move(tmp, fin); } finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch (IOException) { } } return fin;
+            }
+            finally { if (sys != null) sys.Forget(); if (mic != null) mic.Forget(); Interlocked.Decrement(ref saving); }
+        }
+
+        void Join(List<Seg> use, double from, double to, string path)
+        {
+            Com.InitThread(); IntPtr w = IntPtr.Zero; int vs = -1, au = -1; double origin = -1; long aPos = 0; bool sound = sys != null || mic != null; float[] m = new float[4800 * 2]; byte[] pcm = new byte[4800 * 4]; double lastEnd = 0;
+            try
+            {
+                foreach (Seg s in use)
+                {
+                    IntPtr r; int hr = Native.MFCreateSourceReaderFromURL(s.File, IntPtr.Zero, out r); if (hr < 0) { Log.Write("pedaço ilegível " + s.File); continue; } var gop = new List<IntPtr>(); var times = new List<long>();
+                    try
+                    {
+                        IntPtr t; Com.Check(Com.Call(r, 5, Com.N(MediaFile.FirstVideo), null, &t), "Tipo");
+                        try
+                        {
+                            Com.Call(r, 7, Com.N(MediaFile.FirstVideo), null, (void*)t);
+                            if (w == IntPtr.Zero)
+                            {
+                                IntPtr a = MF.Attributes(); MF.Set(a, G.NoThrottle, 1u); hr = Native.MFCreateSinkWriterFromURL(path, IntPtr.Zero, a, out w); Com.Release(ref a); Com.Check(hr, "Criar o clipe"); int id; Com.Check(Com.Call(w, 3, (void*)t, &id), "Vídeo"); vs = id; Com.Check(Com.Call(w, 4, Com.N(vs), (void*)t, null), "Vídeo");
+                                if (sound) { IntPtr x = Encoder.AudioOut(G.AAC, 192); hr = Com.Call(w, 3, (void*)x, &id); Com.Release(ref x); Com.Check(hr, "Som"); au = id; x = MF.AudioType(G.PCM, 48000, 2, 16); hr = Com.Call(w, 4, Com.N(au), (void*)x, null); Com.Release(ref x); Com.Check(hr, "Som"); } Com.Check(Com.Call(w, 5), "Começar");
+                            }
+                        }
+                        finally { Com.Release(ref t); }
+                        while (true)
+                        {
+                            uint i, f; long ts; IntPtr sm; if (Com.Call(r, 9, Com.N(MediaFile.FirstVideo), null, &i, &f, &ts, &sm) < 0) break; if (sm == IntPtr.Zero) { if ((f & 3) != 0) break; continue; } double at = s.Start + ts / 1e7; bool key = IsKey(sm, o.Hevc); if (key) MF.Set(sm, G.CleanPoint, 1u);
+                            if (origin < 0)
+                            { // começa no quadro completo imediatamente anterior ao ponto pedido
+                                if (key) { for (int j = 0; j < gop.Count; j++) { IntPtr q = gop[j]; Com.Release(ref q); } gop.Clear(); times.Clear(); } gop.Add(sm); times.Add(ts); if (at < from) continue;
+                                origin = s.Start + times[0] / 1e7; for (int j = 0; j < gop.Count; j++) { IntPtr q = gop[j]; WriteV(w, vs, q, s.Start + times[j] / 1e7 - origin); Com.Release(ref q); } gop.Clear(); times.Clear(); continue;
+                            }
+                            if (at > to + 0.05) { Com.Release(ref sm); break; } WriteV(w, vs, sm, at - origin); lastEnd = at - origin; Com.Release(ref sm); if (sound) while (aPos / 48000.0 < lastEnd) Sound(w, au, origin, ref aPos, m, pcm, 4800);
+                        }
+                    }
+                    finally { foreach (IntPtr g in gop) { IntPtr q = g; Com.Release(ref q); } Com.Release(ref r); }
+                }
+                if (w == IntPtr.Zero || origin < 0) throw new Exception("Ainda não há nada gravado para salvar."); Com.Check(Com.Call(w, 11), "Fechar o clipe");
+            }
+            finally { Com.Release(ref w); }
+        }
+        /// <summary>Quadro completo? Olha o tipo das unidades NAL, porque o leitor do Windows não informa isso.</summary>
+        internal static bool IsKey(IntPtr s, bool hevc)
+        {
+            IntPtr b; byte* p; int m, n; bool key = false; if (Com.Call(s, 41, &b) < 0) return false;
+            if (Com.Call(b, 3, &p, &m, &n) >= 0)
+            {
+                bool annexB = n > 4 && p[0] == 0 && p[1] == 0 && (p[2] == 1 || (p[2] == 0 && p[3] == 1)); int i = 0;
+                while (i + 5 < n)
+                {
+                    int h; if (annexB) { if (p[i] != 0 || p[i + 1] != 0 || p[i + 2] != 1) { i++; continue; } h = i + 3; } else h = i + 4;
+                    int t = hevc ? p[h] >> 1 & 63 : p[h] & 31; if (hevc ? t >= 16 && t <= 21 : t == 5) { key = true; break; } if (hevc ? t < 16 : t >= 1 && t <= 4) break;
+                    if (annexB) i = h; else { long len = (long)p[i] << 24 | (uint)(p[i + 1] << 16 | p[i + 2] << 8 | p[i + 3]); if (len <= 0 || i + 4 + len > n) break; i += 4 + (int)len; }
+                }
+                Com.Call(b, 4);
+            }
+            Com.Release(ref b); return key;
+        }
+        public static int CountKeys(string file)
+        {
+            IntPtr r, t; int n = 0; Com.Check(Native.MFCreateSourceReaderFromURL(file, IntPtr.Zero, out r), "Abrir"); Com.Call(r, 5, Com.N(MediaFile.FirstVideo), null, &t); bool hevc = MF.GuidOf(t, G.Subtype) != G.H264; Com.Call(r, 7, Com.N(MediaFile.FirstVideo), null, (void*)t); Com.Release(ref t);
+            while (true) { uint i, f; long ts; IntPtr s; if (Com.Call(r, 9, Com.N(MediaFile.FirstVideo), null, &i, &f, &ts, &s) < 0) break; if (s != IntPtr.Zero) { if (IsKey(s, hevc)) n++; Com.Release(ref s); } if ((f & 3) != 0) break; } Com.Release(ref r); return n;
+        }
+        static void WriteV(IntPtr w, int vs, IntPtr s, double t) { Com.Call(s, 36, (void*)(long)Math.Round(Math.Max(0, t) * 1e7)); MF.Delete(s, G.DecodeTime); Com.Check(Com.Call(w, 6, Com.N(vs), (void*)s), "Copiar vídeo"); }
+        void Sound(IntPtr w, int au, double origin, ref long pos, float[] m, byte[] pcm, int n)
+        {
+            Array.Clear(m, 0, m.Length); long at = (long)(origin * 48000) + pos; if (sys != null) sys.Mix(at, m, n, (float)o.SysGain); if (mic != null) mic.Mix(at, m, n, (float)o.MicGain); for (int i = 0; i < n * 2; i++) m[i] = m[i] > 0.9f || m[i] < -0.9f ? (float)(Math.Sign(m[i]) * (0.9 + 0.1 * Math.Tanh((Math.Abs(m[i]) - 0.9) * 5))) : m[i]; WavWriter.ToPcm(m, 0, pcm, n);
+            long a = pos * 10000000L / 48000; pos += n; long e = pos * 10000000L / 48000; IntPtr s; fixed (byte* b = pcm) s = MF.Sample(b, n * 4, a, e - a); int hr = Com.Call(w, 6, Com.N(au), (void*)s); Com.Release(ref s); Com.Check(hr, "Som do clipe");
+        }
+        public void Dispose() { quit = true; th.Join(8000); for (int i = 0; i < 3000 && Thread.VolatileRead(ref saving) > 0; i++) Thread.Sleep(10); try { Directory.Delete(dir, true); } catch (Exception e) { Log.Write("apagar pedaços", e); } }
+    }
+}
