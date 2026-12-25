@@ -1,6 +1,12 @@
 # Privacidade
 
-O Klipa não coleta nada. Ele não usa a internet, então não tem como enviar.
+O Klipa não coleta nada. Seus vídeos, seus sons e o que você fala neles nunca saem do seu computador.
+
+## A única vez que ele usa a internet
+
+Quando você pede legendas automáticas pela primeira vez, o Editor mostra o que precisa baixar, de quem é e quanto pesa. Só se você aceitar, ele baixa esse arquivo (437 MB) da página do Klipa no GitHub, uma vez só. Como em qualquer download, o GitHub vê o seu endereço de internet. O Klipa não manda mais nada junto.
+
+Depois disso, as legendas são feitas no seu computador, mesmo sem internet. Para apagar o arquivo: Configurações > Privacidade. O Recorder nunca usa a internet.
 
 ## O que fica no seu computador
 
@@ -8,9 +14,10 @@ O Klipa não coleta nada. Ele não usa a internet, então não tem como enviar.
 |---|---|
 | `Vídeos\Klipa` | Seus clipes e vídeos exportados. Dá para trocar a pasta. |
 | `%LOCALAPPDATA%\Klipa` | Ajustes, projeto a recuperar, versões anteriores dos projetos, cópias leves e cópias ao contrário dos vídeos, filtros trazidos e o registro de erros. |
+| `%LOCALAPPDATA%\Klipa\Fala` | O reconhecedor de fala das legendas, se você baixou. Sai junto quando você remove o Editor. |
 | `%LOCALAPPDATA%\Klipa\Gravando` | Os últimos minutos do jogo, enquanto a Live Screen grava. Some quando ela para. |
 
-Remover o programa não apaga essas pastas. Para apagar tudo, apague as duas.
+Fora o reconhecedor de fala, remover o programa não apaga essas pastas. Para apagar tudo, apague as duas.
 
 ## Bom saber
 

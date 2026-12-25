@@ -39,8 +39,17 @@ namespace Klipa
         }
         /// <summary>O texto se mexendo. São muitos quadros, então só existe enquanto o ponteiro está em cima.</summary>
         public static void Text(Editor ed, int i, Action<BitmapSource[]> done) { Project p = TextStage(i); Dispatcher ui = Application.Current.Dispatcher; ed.Player.Post(delegate (Compositor c) { BitmapSource[] r = new BitmapSource[(int)(2.59 * Fps)]; for (int k = 0; k < r.Length; k++) r[k] = U.Bitmap(c.Snap(p, 2.59 * k / (r.Length - 1), W, H), W, H); ui.BeginInvoke(DispatcherPriority.Background, new Action(delegate { done(r); })); }); }
+        static Project CapStage(int i)
+        {
+            CapStyle s = CapStyle.All[i]; string[] w = { "olha", "essa", "jogada" }; Project q = new Project { W = W * 4, H = H * 4 }; Func<string, Clip> make = t => { Clip c = s.Make(); c.Wrap = c.X = c.Y = 0; c.Text = t; return c; }; Func<int, double> at = k => k * 0.7; List<Clip> l = new List<Clip>();
+            if (s.Size == 2) for (int k = 0; k < 3; k++) { Clip c = make(w[k]); c.Start = at(k); c.Dur = k == 2 ? 1.2 : 0.7; l.Add(c); } else { Clip c = make("olha essa\njogada"); c.Dur = 2.6; c.Words = w.Select((x, k) => new Dita { W = x, A = at(k), B = at(k + 1) }).ToList(); l.Add(c); }
+            double px = Compositor.TextPx(q, l[0]), z = l.Min(c => { Size m = TextRender.Measure(c, px); return Math.Min(q.W * 0.88 / m.Width, q.H * 0.86 / m.Height); }); foreach (Clip c in l) c.Scale = z; Project p = Stage(l[0], "#55585E"); p.Main.Clips.AddRange(l.Skip(1)); return p;
+        }
+        static readonly Dictionary<int, BitmapSource> cap = new Dictionary<int, BitmapSource>();
+        public static void CapStill(Editor ed, int i, Action<BitmapSource> done) { BitmapSource b; if (cap.TryGetValue(i, out b)) { done(b); return; } Project p = CapStage(i); Dispatcher ui = Application.Current.Dispatcher; ed.Player.Post(delegate (Compositor c) { BitmapSource s = U.Bitmap(c.Snap(p, 1, W, H), W, H); ui.BeginInvoke(DispatcherPriority.Background, new Action(delegate { cap[i] = s; done(s); })); }); }
+        public static void Cap(Editor ed, int i, Action<BitmapSource[]> done) { Project p = CapStage(i); Dispatcher ui = Application.Current.Dispatcher; ed.Player.Post(delegate (Compositor c) { BitmapSource[] r = new BitmapSource[(int)(2.59 * Fps)]; for (int k = 0; k < r.Length; k++) r[k] = U.Bitmap(c.Snap(p, 2.59 * k / (r.Length - 1), W, H), W, H); ui.BeginInvoke(DispatcherPriority.Background, new Action(delegate { done(r); })); }); }
         /// <summary>Para os testes: esquece as amostras já desenhadas, como na primeira vez.</summary>
-        public static void Forget() { still.Clear(); }
+        public static void Forget() { still.Clear(); cap.Clear(); }
         static Project TextStage(int i) { Clip c = Library.TextPreset(i); c.Wrap = c.X = c.Y = 0; c.Dur = 2.6; double big = TextRender.Measure(c, Compositor.TextPx(new Project { W = W * 4, H = H * 4 }, c)).Width; c.Scale = Math.Min(3.2, W * 4 * 0.94 / Math.Max(1, big)); double tall = TextRender.Measure(c, Compositor.TextPx(new Project { W = W * 4, H = H * 4 }, c)).Height; c.Scale = Math.Min(c.Scale, H * 4 * 0.9 / tall); return Stage(c, "#1C1C1C"); }
     }
 

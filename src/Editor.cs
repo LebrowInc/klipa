@@ -76,12 +76,13 @@ namespace Klipa
         public void Edit(string key, Action a)
         {
             Snap l = undo.Count > 0 ? undo[undo.Count - 1] : null; if (key == null || l == null || l.Key != key || (DateTime.UtcNow - l.At).TotalSeconds > 1.2) Push(P.Clone(), key); else l.At = DateTime.UtcNow;
-            a(); P.Tidy(); Notify();
+            a(); Settle(undo[undo.Count - 1].P); Notify();
         }
+        void Settle(Project was) { P.Pack(); Legendas.Follow(was, P); P.Tidy(); Legendas.Refit(was, P); Legendas.Fix(P); }
         public void Begin() { before = P.Clone(); }
         public void Live() { Notify(); }
         public Project Before { get { return before; } }
-        public void End(bool changed) { if (before == null) return; Project b = before; before = null; if (changed) { Push(b, null); P.Tidy(); Notify(); } }
+        public void End(bool changed) { if (before == null) return; Project b = before; before = null; if (changed) { Push(b, null); Settle(b); Notify(); } }
         public void Cancel() { if (before == null) return; P = before; before = null; Notify(); }
         public bool CanUndo { get { return undo.Count > 0; } } public bool CanRedo { get { return redo.Count > 0; } }
         public void Undo() { Swap(undo, redo); } public void Redo() { Swap(redo, undo); }
@@ -191,24 +192,33 @@ namespace Klipa
         // ---- projeto em disco ----
         /// <summary>Projetos feitos quando o programa ainda se chamava Clipa também abrem.</summary>
         public static bool IsProject(string p) { return p.EndsWith(".klipa", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".clipa", StringComparison.OrdinalIgnoreCase); }
-        static string Recovery { get { return Path.Combine(Log.Dir, "recuperacao.klipa"); } }
+        static string Recovery { get { return Path.Combine(Log.Dir, "recuperacao.klipa"); } } static string RecoveryOf { get { return Path.Combine(Log.Dir, "recuperacao.txt"); } }
+        /// <summary>Com que endereço as versões deste projeto são guardadas, mesmo antes de ele ter um arquivo.</summary>
+        public string Key { get { return FilePath ?? Path.Combine(Log.Dir, "sem nome", P.Id + ".klipa"); } }
         bool fresh = true; /* o projeto acabou de ser aberto: o que estava no disco vira versão antes da primeira gravação */ void KeepOld(string path) { Versoes.Keep(path, fresh); fresh = false; }
         /// <summary>Volta o projeto a uma versão guardada. Entra no desfazer, como qualquer mudança.</summary>
-        public bool GoBack(Versao v) { try { Project q = Project.FromJson(File.ReadAllText(v.File, Encoding.UTF8), FilePath); foreach (MediaItem m in P.Media) if (!q.Media.Any(x => string.Equals(x.Path, m.Path, StringComparison.OrdinalIgnoreCase))) q.Media.Add(m); if (FilePath != null) Versoes.Put(FilePath, P.ToJson()); Edit(delegate { P = q; }); Select(null, false); if (MediaChanged != null) MediaChanged(); if (time > P.Duration) Seek(P.Duration); return true; } catch (Exception e) { Log.Write("abrir versão", e); Say("Não foi possível abrir essa versão: " + e.Message, true); return false; } }
-        void Write(string path) { string t = path + ".tmp"; File.WriteAllText(t, P.ToJson(), Encoding.UTF8); if (File.Exists(path)) { try { File.Replace(t, path, null); return; } catch (IOException) { /* pasta de rede ou pendrive que não troca de uma vez */ } File.Delete(path); } File.Move(t, path); }
+        public bool GoBack(Versao v) { try { Project q = Project.FromJson(File.ReadAllText(v.File, Encoding.UTF8), FilePath); foreach (MediaItem m in P.Media) if (!q.Media.Any(x => string.Equals(x.Path, m.Path, StringComparison.OrdinalIgnoreCase))) q.Media.Add(m); Versoes.Put(Key, P.ToJson()); Edit(delegate { P = q; }); Select(null, false); if (MediaChanged != null) MediaChanged(); if (time > P.Duration) Seek(P.Duration); return true; } catch (Exception e) { Log.Write("abrir versão", e); Say("Não foi possível abrir essa versão: " + e.Message, true); return false; } }
+        void Write(string path) { string t = path + ".tmp"; byte[] b = Encoding.UTF8.GetBytes(P.ToJson()); using (FileStream f = File.Create(t)) { f.Write(b, 0, b.Length); f.Flush(true); /* no disco de verdade antes de trocar: se faltar luz, sobra o antigo ou o novo inteiro */ } if (File.Exists(path)) { try { File.Replace(t, path, null); return; } catch (IOException) { /* pasta de rede ou pendrive que não troca de uma vez */ } File.Delete(path); } File.Move(t, path); }
         /// <summary>A pessoa escolheu este arquivo: se ele está na rede, o servidor passa a ser conhecido.</summary>
         void Known(string p) { if (Seguro.Conhecer(p)) S.Save(); }
-        public bool Save(string path) { try { Known(path); P.Name = Path.GetFileNameWithoutExtension(path); if (path != FilePath) fresh = true; KeepOld(path); Write(path); FilePath = path; Dirty = false; Remember(path); ClearRecovery(); if (FileChanged != null) FileChanged(); return true; } catch (Exception e) { Log.Write("salvar", e); Say("Não foi possível salvar: " + e.Message, true); return false; } }
+        public bool Save(string path) { try { Known(path); P.Name = Path.GetFileNameWithoutExtension(path); if (path != FilePath) fresh = true; if (FilePath == null) Versoes.Move(Key, path); KeepOld(path); Write(path); FilePath = path; Dirty = false; Remember(path); ClearRecovery(); backed = null; if (FileChanged != null) FileChanged(); return true; } catch (Exception e) { Log.Write("salvar", e); Say("Não foi possível salvar: " + e.Message, true); return false; } }
         void Remember(string p) { if (!S.RememberRecent) return; S.Recent.Remove(p); S.Recent.Insert(0, p); if (S.Recent.Count > 80) S.Recent.RemoveRange(80, S.Recent.Count - 80); S.Save(); }
-        public void AutoSave() { if (!S.AutoSave || !Dirty || before != null || (FilePath == null && !P.All.Any() && P.Media.Count == 0)) return; try { if (FilePath != null) { KeepOld(FilePath); Write(FilePath); Dirty = false; if (FileChanged != null) FileChanged(); } else { Directory.CreateDirectory(Log.Dir); Write(Recovery); } } catch (Exception e) { Log.Write("salvar sozinho", e); } }
+        /// <summary>Roda a cada 20 segundos. Projeto com arquivo é salvo nele. Sem arquivo, com "Salvar sozinho" desligado ou se o disco recusar, vai para o backup, que o Klipa oferece de volta ao abrir.</summary>
+        public void AutoSave()
+        {
+            if (!Dirty || before != null || (FilePath == null && !P.All.Any() && P.Media.Count == 0)) return;
+            if (S.AutoSave && FilePath != null) try { KeepOld(FilePath); Write(FilePath); Dirty = false; ClearRecovery(); backed = null; if (FileChanged != null) FileChanged(); return; } catch (Exception e) { Log.Write("salvar sozinho", e); }
+            try { string now = P.ToJson(); if (now == backed) return; Directory.CreateDirectory(Log.Dir); Write(Recovery); if (FilePath != null) File.WriteAllText(RecoveryOf, FilePath, Encoding.UTF8); else File.Delete(RecoveryOf); backed = now; Versoes.Step(Key, now); } catch (Exception e) { Log.Write("backup", e); }
+        }
+        string backed;
         public static bool HasRecovery { get { return File.Exists(Recovery); } }
-        public static void ClearRecovery() { try { if (File.Exists(Recovery)) File.Delete(Recovery); } catch (IOException) { } }
-        public void Recover() { Load(Project.FromJson(File.ReadAllText(Recovery, Encoding.UTF8)), null); Dirty = true; }
+        public static void ClearRecovery() { try { File.Delete(Recovery); File.Delete(RecoveryOf); } catch (Exception e) { if (!(e is DirectoryNotFoundException)) Log.Write("limpar backup", e); } }
+        public void Recover() { string of = null; try { if (File.Exists(RecoveryOf)) of = File.ReadAllText(RecoveryOf, Encoding.UTF8); if (of != null && !File.Exists(of)) of = null; } catch (Exception e) { Log.Write("de quem era o backup", e); } Load(Project.FromJson(File.ReadAllText(Recovery, Encoding.UTF8), of), of); Dirty = true; if (FileChanged != null) FileChanged(); }
         public bool Open(string path) { try { Known(path); Load(Project.FromJson(File.ReadAllText(path, Encoding.UTF8), path), path); Remember(path); return true; } catch (Exception e) { Log.Write("abrir projeto", e); Say("Não foi possível abrir o projeto: " + e.Message, true); return false; } }
         public void New() { Load(Project.New(), null); }
         void Load(Project p, string path)
         {
-            Player.Pause(); P = p; FilePath = path; fresh = true; undo.Clear(); redo.Clear(); Sel.Clear(); Seam = null; before = null; foreach (MediaItem m in P.Media) if (S.AutoProxy && Proxy.Worth(m) && File.Exists(m.Path)) Proxy.Make(m); turning.Clear(); var ui = System.Windows.Threading.Dispatcher.CurrentDispatcher; Reverso.Restore(P, f => ui.BeginInvoke(new Action(delegate { Previews.Forget(f); if (P == p || P.All.Any(c => c.Path == f)) Notify(); }))); Notify(); Dirty = false; Seek(0); if (MediaChanged != null) MediaChanged(); if (SelectionChanged != null) SelectionChanged(); if (FileChanged != null) FileChanged();
+            Player.Pause(); P = p; FilePath = path; fresh = true; backed = null; undo.Clear(); redo.Clear(); Sel.Clear(); Seam = null; before = null; foreach (MediaItem m in P.Media) if (S.AutoProxy && Proxy.Worth(m) && File.Exists(m.Path)) Proxy.Make(m); turning.Clear(); var ui = System.Windows.Threading.Dispatcher.CurrentDispatcher; Reverso.Restore(P, f => ui.BeginInvoke(new Action(delegate { Previews.Forget(f); if (P == p || P.All.Any(c => c.Path == f)) Notify(); }))); Notify(); Dirty = false; Seek(0); if (MediaChanged != null) MediaChanged(); if (SelectionChanged != null) SelectionChanged(); if (FileChanged != null) FileChanged();
             int miss = P.All.Where(c => c.HasFile && !File.Exists(c.Path) && Reverso.Progress(c.Path) < 0).Select(c => c.Path).Distinct().Count(); if (miss > 0) Say(miss == 1 ? "1 arquivo não foi encontrado. Localize na aba Mídia." : miss + " arquivos não foram encontrados. Localize na aba Mídia.", true);
         }
         public void Relocate(string old, string now) { Known(now); MediaItem m = MediaFile.Probe(now); Edit(delegate { foreach (Clip c in P.All) if (c.RevOf == old) { c.RevOf = now; Clip k = c; Reverso.Make(now, c.RevA, c.RevB, c.Kind == MediaKind.Audio, e => { }, c.AudioTrack); k.Path = Reverso.Name(now, c.RevA, c.RevB, c.Kind == MediaKind.Audio, c.AudioTrack) ?? k.Path; } else if (c.Path == old) { c.Path = now; c.SrcDur = m.Kind == MediaKind.Image ? 0 : m.Dur; c.SrcW = m.W; c.SrcH = m.H; c.Rot = m.Rot; c.HasAudio = m.HasAudio; } }); int i = P.Media.FindIndex(x => x.Path == old); if (i >= 0) P.Media[i] = m; if (MediaChanged != null) MediaChanged(); }

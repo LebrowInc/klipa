@@ -18,9 +18,9 @@ namespace Klipa
     {
         static Color C(string s, double a) { Color c; try { c = (Color)ColorConverter.ConvertFromString(s); } catch (Exception) { c = Colors.White; } c.A = (byte)(c.A * Math.Max(0, Math.Min(1, a))); return c; }
         /// <param name="em">largura que a caixa pode ter, em corpos da letra; 0 = sem limite, só quebra onde a pessoa quebrou</param>
-        static FormattedText Format(Clip c, double px, double em)
+        internal static FormattedText Format(Clip c, double px, double em)
         {
-            FormattedText f = new FormattedText(c.Text.Length == 0 ? " " : c.Text, CultureInfo.GetCultureInfo("pt-BR"), FlowDirection.LeftToRight,
+            FormattedText f = new FormattedText(c.Text.Length == 0 ? " " : c.Upper ? c.Text.ToUpper(CultureInfo.GetCultureInfo("pt-BR")) : c.Text, CultureInfo.GetCultureInfo("pt-BR"), FlowDirection.LeftToRight,
                 Letra.Tipo(Letra.De(c.Font), c.Italic ? FontStyles.Italic : FontStyles.Normal, c.Bold ? FontWeights.Bold : FontWeights.Normal), px, Brushes.White, 1.0);
             f.LineHeight = Math.Max(1, px * Math.Max(0.5, c.LineGap) * 1.2);
             f.TextAlignment = c.Align == 0 ? TextAlignment.Left : c.Align == 2 ? TextAlignment.Right : TextAlignment.Center;
@@ -35,10 +35,14 @@ namespace Klipa
             if (c.AnimIn == Catalog.Typing) k = Math.Min(k, (t - c.Start) / Math.Max(0.05, Math.Min(c.AnimInDur, c.Dur))); if (c.AnimOut == Catalog.Typing) k = Math.Min(k, (c.End - t) / Math.Max(0.05, Math.Min(c.AnimOutDur, c.Dur)));
             return k >= 1 ? -1 : (int)Math.Floor(Math.Max(0, k) * (len + 0.999));
         }
+        /// <summary>Qual palavra da legenda está sendo dita; -1 se tanto faz ou se nenhuma foi dita ainda.</summary>
+        public static int Word(Clip c, double t) { if (c.WordFx == 0 || c.Words == null) return -1; double r = t - c.Start + 1e-6; int n = -1; foreach (Dita w in c.Words) if (w.A <= r) n++; else break; return Math.Max(n, 0); }
+        /// <summary>Onde a palavra número n começa e quantas letras tem.</summary>
+        static bool Find(string s, int n, out int at, out int len) { at = len = 0; for (int i = 0; i < s.Length; ) { while (i < s.Length && char.IsWhiteSpace(s[i])) i++; int a = i; while (i < s.Length && !char.IsWhiteSpace(s[i])) i++; if (i > a && n-- == 0) { at = a; len = i - a; return true; } } return false; }
         static double Pad(Clip c, double px) { return px * 0.35 + c.StrokeW * px * 0.12; }
         public static Size Measure(Clip c, double px, double em = 0) { FormattedText f = Format(c, px, em); double p = Pad(c, px); return new Size(Math.Ceiling(f.MaxTextWidth + p * 2), Math.Ceiling(f.Height + p * 2)); }
         public static BitmapSource Render(Clip c, double px) { return Render(c, px, -1); }
-        public static BitmapSource Render(Clip c, double px, int letters, double em = 0)
+        public static BitmapSource Render(Clip c, double px, int letters, double em = 0, int word = -1)
         {
             FormattedText f = Format(c, px, em); double p = Pad(c, px); Size s = Measure(c, px, em);
             int w = (int)Math.Min(8192, s.Width), h = (int)Math.Min(8192, s.Height);
@@ -47,6 +51,8 @@ namespace Klipa
             {
                 if (c.BoxAlpha > 0) d.DrawRoundedRectangle(new SolidColorBrush(C(c.Box, c.BoxAlpha)), null, new Rect(p * 0.35, p * 0.35, w - p * 0.7, h - p * 0.7), px * 0.18, px * 0.18);
                 Geometry g = f.BuildGeometry(new Point(p, p));
+                int wa = 0, wn = 0; Geometry now = word >= 0 && Find(c.Text, word, out wa, out wn) ? f.BuildHighlightGeometry(new Point(p, p), wa, wn) : null; if (now != null && c.WordFx == 3) { letters = wa + wn; now = null; } Color ink = C(c.WordInk, 1);
+                if (now != null && c.WordFx == 2) { Rect r = now.Bounds; double high = f.Baseline * 1.02, up = r.Y + (r.Height - high) / 2; d.DrawRoundedRectangle(new SolidColorBrush(ink), null, new Rect(r.X - px * 0.13, up, r.Width + px * 0.26, high + px * 0.1), px * 0.14, px * 0.14); }
                 if (letters >= 0) { Geometry on = letters == 0 ? null : f.BuildHighlightGeometry(new Point(p, p), 0, Math.Min(letters, c.Text.Length)); d.PushClip(on ?? Geometry.Empty); }
                 if (c.Shadow > 0)
                     for (int i = 3; i >= 1; i--)
@@ -56,6 +62,7 @@ namespace Klipa
                     }
                 if (c.StrokeW > 0) d.DrawGeometry(null, new Pen(new SolidColorBrush(C(c.Stroke, 1)), px * 0.24 * c.StrokeW) { LineJoin = PenLineJoin.Round }, g);
                 d.DrawGeometry(new SolidColorBrush(C(c.Fill, 1)), null, g);
+                if (now != null) { Color over = c.WordFx == 1 ? ink : ink.R * 0.3 + ink.G * 0.59 + ink.B * 0.11 > 140 ? Color.FromRgb(17, 17, 17) : Colors.White; d.PushClip(now); if (c.WordFx == 2 && c.StrokeW > 0) d.DrawGeometry(null, new Pen(new SolidColorBrush(ink), px * 0.24 * c.StrokeW) { LineJoin = PenLineJoin.Round }, g); d.DrawGeometry(new SolidColorBrush(over), null, g); d.Pop(); }
             }
             RenderTargetBitmap b = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32); b.Render(v); return b;
         }
@@ -152,18 +159,18 @@ namespace Klipa
 
         Tex StillTex(Clip c, double t0, double scale, Project p)
         {
-            string key = c.Path; double px = 0; int letters = TextRender.Shown(c, t0);
+            string key = c.Path; double px = 0; int letters = TextRender.Shown(c, t0), word = TextRender.Word(c, t0);
             if (c.Kind == MediaKind.Text)
             {
                 px = TextPx(p, c) * scale * Math.Min(3, Math.Max(0.25, c.Keyed("Scale") ? c.Keys["Scale"].Max(k => k.V) : c.Scale)); px = Math.Min(700, Math.Max(4, px));
-                key = c.Text + "|" + c.Font + "|" + px.ToString("0.0") + c.Fill + c.Stroke + c.Box + c.StrokeW + "|" + c.Shadow + "|" + c.BoxAlpha + "|" + c.LineGap + c.Bold + c.Italic + c.Align + "|" + letters + "|" + TextRoom(p, c).ToString("0.000");
+                key = c.Text + "|" + c.Font + "|" + px.ToString("0.0") + c.Fill + c.Stroke + c.Box + c.StrokeW + "|" + c.Shadow + "|" + c.BoxAlpha + "|" + c.LineGap + c.Bold + c.Italic + c.Upper + c.Align + "|" + c.WordFx + c.WordInk + word + "|" + letters + "|" + TextRoom(p, c).ToString("0.000");
             }
             Still s;
             if (stills.TryGetValue(c.Id, out s) && s.Key == key) { s.Use = Environment.TickCount; return s.Tex; }
             int when; if (bad.TryGetValue(key, out when) && Environment.TickCount - when < 5000) return null;
             try
             {
-                BitmapSource b = c.Kind == MediaKind.Text ? TextRender.Render(c, px, letters, TextRoom(p, c)) : c.Path.StartsWith("klipa:") ? Own[c.Path] : MediaFile.LoadImage(c.Path, 8192);
+                BitmapSource b = c.Kind == MediaKind.Text ? TextRender.Render(c, px, letters, TextRoom(p, c), word) : c.Path.StartsWith("klipa:") ? Own[c.Path] : MediaFile.LoadImage(c.Path, 8192);
                 int w = b.PixelWidth, h = b.PixelHeight; byte[] d = new byte[w * h * 4]; b.CopyPixels(d, w * 4, 0);
                 Tex t = Gpu.Create(w, h, Gpu.BGRA, false, false);
                 unsafe { fixed (byte* q = d) Gpu.Upload(t, (IntPtr)q, w * 4); }

@@ -48,7 +48,9 @@ namespace Klipa
 
         // texto
         public string Text = ""; public string Font = "Segoe UI"; public double Size = 90; public string Fill = "#FFFFFF", Stroke = "#000000", Box = "#000000";
-        public double StrokeW, Shadow = 0.5, BoxAlpha, LineGap = 1.1; public bool Bold = true, Italic; public int Align = 1; public double Wrap; // Wrap: largura máxima da caixa, em parte do quadro; 0 = a linha nunca quebra sozinha
+        public double StrokeW, Shadow = 0.5, BoxAlpha, LineGap = 1.1; public bool Bold = true, Italic, Upper; public int Align = 1; public double Wrap; // Wrap: largura máxima da caixa, em parte do quadro; 0 = a linha nunca quebra sozinha
+        // legenda: as palavras com o tempo de cada uma, contado do começo do clipe. A lista nunca é mudada no lugar, só trocada.
+        public bool Cap; public List<Dita> Words; public int WordFx; public string WordInk = "#FFE14D"; // WordFx: na palavra que está sendo dita, 1 muda a cor, 2 põe uma caixa atrás, 3 as palavras aparecem conforme são ditas
         /// <summary>GIF: foto que se mexe, e por isso tem velocidade.</summary>
         [ScriptIgnore] public bool IsGif { get { return Kind == MediaKind.Image && Path.EndsWith(".gif", StringComparison.OrdinalIgnoreCase); } }
 
@@ -146,17 +148,17 @@ namespace Klipa
 
     public class Project
     {
-        public string Name = "Sem título"; public int W = 1920, H = 1080; public double Fps = 30; public string Back = "#000000"; public double Volume = 1;
-        public bool Magnet = true; public bool AutoSize = true;
+        public string Name = "Sem título"; /* sorteado: junta as versões de um projeto que ainda não tem arquivo */ public string Id; public int W = 1920, H = 1080; public double Fps = 30; public string Back = "#000000"; public double Volume = 1;
+        public bool Magnet = true; public bool AutoSize = true; /* mudar uma legenda não muda as outras */ public bool CapLoose; public Clip CapLook; /* 0 frases, 1 curtas, 2 uma palavra */ public int CapSize;
         public List<Track> Tracks = new List<Track>(); // de cima (frente) para baixo; áudio no fim
         public List<MediaItem> Media = new List<MediaItem>();
         public List<double> Markers = new List<double>();
 
-        public static Project New() { Project p = new Project(); p.Tracks.Add(new Track { Main = true }); return p; }
+        public static Project New() { Project p = new Project { Id = Guid.NewGuid().ToString("N") }; p.Tracks.Add(new Track { Main = true }); return p; }
         public Project Clone()
         {
             Project p = (Project)MemberwiseClone();
-            p.Tracks = Tracks.Select(t => t.Clone()).ToList(); p.Media = new List<MediaItem>(Media); p.Markers = new List<double>(Markers); return p;
+            p.Tracks = Tracks.Select(t => t.Clone()).ToList(); p.Media = new List<MediaItem>(Media); p.Markers = new List<double>(Markers); if (CapLook != null) p.CapLook = CapLook.Clone(false); return p;
         }
         [ScriptIgnore] public double Duration { get { double d = 0; foreach (Track t in Tracks) foreach (Clip c in t.Clips) if (!c.IsFx) d = Math.Max(d, c.End); return d; } }
         [ScriptIgnore] public Track Main { get { return Tracks.First(t => t.Main); } }
@@ -171,6 +173,7 @@ namespace Klipa
         public Clip Next(Clip c) { foreach (Clip x in Main.Clips) if (x.Cut != null && x != c && Math.Abs(c.End - x.Start) < 0.02) return Main.Clips.Contains(c) ? x : null; return null; }
         /// <summary>Metade da duração: nunca passa do meio de nenhum dos dois clipes, para duas transições seguidas não se atropelarem.</summary>
         public static double Half(Clip a, Clip b) { return Math.Max(0.01, Math.Min(b.CutDur, Math.Min(a.Dur, b.Dur)) / 2); }
+        [ScriptIgnore] public List<Clip> Caps { get { return All.Where(c => c.Cap).OrderBy(c => c.Start).ToList(); } }
         public Track TrackOf(Clip k) { return Tracks.FirstOrDefault(t => t.Clips.Contains(k)); }
 
         static JavaScriptSerializer Json() { return new JavaScriptSerializer { MaxJsonLength = int.MaxValue, RecursionLimit = 64 }; }
@@ -234,7 +237,7 @@ namespace Klipa
                 if (t.Main)
                 { for (int i = 1; i < t.Clips.Count; i++) if (t.Clips[i].Start < t.Clips[i - 1].End) t.Clips[i].Start = t.Clips[i - 1].End; continue; }
                 for (int i = 1; i < t.Clips.Count; i++)
-                    if (t.Clips[i].Start < t.Clips[i - 1].End - 1e-4) { Clip c = t.Clips[i]; t.Clips.RemoveAt(i--); Place(c, t.Audio); }
+                    if (t.Clips[i].Start < t.Clips[i - 1].End - 1e-4) { Clip c = t.Clips[i], b = t.Clips[i - 1]; if (c.Cap && b.Cap) { if (c.Start - b.Start > 0.08) b.Dur = c.Start - b.Start; else t.Clips.RemoveAt(--i); continue; } t.Clips.RemoveAt(i--); Place(c, t.Audio); }
             }
             Tracks.RemoveAll(t => !t.Main && t.Clips.Count == 0); foreach (Clip c in All) if (c.Cut != null && Joint(c) == null) c.Cut = null;
         }
@@ -258,7 +261,7 @@ namespace Klipa
             }
             else if (c.IsGif) r.In = mid;
             r.Start = t; r.Dur = c.Dur - cut; c.Dur = cut;
-            c.AnimOut = 0; c.FadeOut = 0; r.AnimIn = 0; r.FadeIn = 0; r.Cut = null;
+            c.AnimOut = 0; c.FadeOut = 0; r.AnimIn = 0; r.FadeIn = 0; r.Cut = null; Legendas.Halve(c, r, cut);
             tr.Clips.Insert(tr.Clips.IndexOf(c) + 1, r); return r;
         }
 

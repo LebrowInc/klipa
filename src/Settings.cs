@@ -14,7 +14,7 @@ namespace Klipa
         public bool Replay; public double ReplayMin = 5; public int RecFps = 60, RecHeight = 1080, RecQuality = 1, Adapter, Output; /* HEVC é o normal; ligado, grava no formato antigo que abre em tudo */ public bool RecH264, Cursor = true, SysAudio = true, Mic; public string MicId = "", SysId = ""; public double SysGain = 1, MicGain = 1.3; public bool SplitSound = true; /* em GB; 0 = os clipes nunca saem sozinhos */ public double ClipLimit;
         public string ClipFolder = "", HotSave = "Alt+F10", HotRec = "Alt+F9"; public bool AutoSave = true, RememberRecent = true, Tray = true, ClipSound = true, LoadClips = true; public List<string> Recent = new List<string>(); public Dictionary<string, string> Keys = new Dictionary<string, string>();
         /* Recorder */ public bool OnlyGames = true, FullGames = true, HideOutside = true, Bubble = true; /* canto do cartão: 0 e 1 em cima, 2 e 3 embaixo; ímpar é à direita */ public int Corner = 1; public List<string> MyGames = new List<string>(), NotGames = new List<string>();
-        public string ExportDir = ""; public bool Welcomed; /* rede de onde a pessoa já trouxe arquivos; ver Seguro */ public List<string> Servers = new List<string>();
+        public string ExportDir = ""; public bool Welcomed; /* legendas: o último jeito usado, e se a pessoa já respondeu à telinha de baixar */ public int CapStyle; public bool CapAsked; /* rede de onde a pessoa já trouxe arquivos; ver Seguro */ public List<string> Servers = new List<string>();
         /// <summary>Editor e Recorder guardam os ajustes em arquivos separados.</summary>
         public static string FileName = "ajustes.json"; static string File_ { get { return Path.Combine(Log.Dir, FileName); } }
         public static Settings Load()

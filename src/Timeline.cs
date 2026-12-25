@@ -78,14 +78,14 @@ namespace Klipa
 
         internal sealed class Body : FrameworkElement
         {
-            readonly TimelineView v; Editor ed { get { return v.ed; } } readonly List<double> tops = new List<double>(); public double Content;
+            readonly TimelineView v; Editor ed { get { return v.ed; } } readonly List<double> tops = new List<double>(), tall = new List<double>(); public double Content;
             enum Mode { None, Scrub, Press, Move, Left, Right, Marquee, Pan, Seam } Mode mode; Point down, last; Clip grab; bool changed; double snapX = -1; int ghostTrack = -9; Rect box; bool dropping; double dropT; int dropTrack; string dropKind = "";
             internal double Top(int i) { Layout_(); return tops[i] - v.oy; }
             public bool Busy { get { return mode != Mode.None; } }
             public Body(TimelineView t) { v = t; ClipToBounds = true; AllowDrop = true; Focusable = false; }
 
             double H(Track t) { return t.Main ? 118 : t.Audio ? 48 : t.Clips.All(c => !c.Pic) ? 30 : 52; }
-            void Layout_() { tops.Clear(); double y = RulerH + 14; foreach (Track t in ed.P.Tracks) { tops.Add(y); y += H(t) + 5; } Content = y - RulerH; }
+            void Layout_() { tops.Clear(); tall.Clear(); double y = RulerH + 14; foreach (Track t in ed.P.Tracks) { double h = H(t); tops.Add(y); tall.Add(h); y += h + 5; } Content = y - RulerH; }
             // ---- faixas que ainda não existem: um clique abre a aba certa ----
             static readonly string[][] offers = { new[] { "text", "\uE8D2", "Adicionar texto" }, new[] { "music", "\uE8D6", "Adicionar som" }, new[] { "effect", "\uE945", "Adicionar efeito" }, new[] { "rec", "\uE720", "Gravar sua voz" } }; int hot = -1; const double OfferH = 38;
             List<KeyValuePair<string[], Rect>> Offers()
@@ -114,7 +114,7 @@ namespace Klipa
                 }
             }
             int OfferAt(Point p) { return Offers().FindIndex(o => o.Value.Contains(p)); }
-            Rect R(Clip c, int ti) { return new Rect(v.X(c.Start), tops[ti] - v.oy, Math.Max(3, c.Dur * v.zoom), H(ed.P.Tracks[ti])); }
+            Rect R(Clip c, int ti) { return new Rect(v.X(c.Start), tops[ti] - v.oy, Math.Max(3, c.Dur * v.zoom), tall[ti]); }
             static string InkOf(Clip c) { return c.Kind == MediaKind.Text ? "ClipT" : c.IsFx ? (c.Filter != 0 ? "ClipF" : "ClipE") : c.Kind == MediaKind.Audio ? "Panel" : "ClipV"; }
             bool near; protected override void OnMouseEnter(MouseEventArgs e) { near = true; InvalidateVisual(); }
             static readonly Brush Fade1 = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)), Fade2 = new SolidColorBrush(Color.FromArgb(70, 0, 0, 0)), Black = Brushes.Black;
@@ -131,7 +131,7 @@ namespace Klipa
                 for (int i = 0; i < ed.P.Tracks.Count; i++)
                 {
                     Track t = ed.P.Tracks[i]; double y = tops[i] - v.oy, th = H(t); if (y > h || y + th < 0) continue; if (t.Main && t.Clips.Count == 0) d.DrawRoundedRectangle(U.R("Lane"), null, new Rect(HeadW, y, w - HeadW + 8, th), 4, 4);
-                    if (t.Hidden || t.Muted) d.PushOpacity(0.4); d.PushClip(new RectangleGeometry(new Rect(HeadW, y - 1, w - HeadW, th + 2))); foreach (Clip c in t.Clips) { Rect r = R(c, i); if (r.Right >= HeadW && r.Left <= w) DrawClip(d, c, r, t); } if (t.Main) DrawSeams(d); d.Pop(); if (t.Hidden || t.Muted) d.Pop();
+                    if (t.Hidden || t.Muted) d.PushOpacity(0.4); d.PushClip(new RectangleGeometry(new Rect(HeadW, y - 1, w - HeadW, th + 2))); double end = double.MinValue; foreach (Clip c in t.Clips) { Rect r = R(c, i); if (r.Right < HeadW || r.Left > w) continue; if (r.Width < 6 && c.Kind == MediaKind.Text && !ed.Sel.Contains(c.Id)) { /* milhares de legendas de longe: um risco só por ponto da tela */ if (r.Right < end + 2) continue; double x = r.X < end + 2 ? end : r.X; d.DrawRectangle(U.R(InkOf(c)), null, new Rect(x, r.Y, Math.Max(1, r.Right - x), r.Height)); end = Math.Max(x + 1, r.Right); continue; } DrawClip(d, c, r, t); } if (t.Main) DrawSeams(d); d.Pop(); if (t.Hidden || t.Muted) d.Pop();
                 }
                 if (ed.P.All.Any() == false) { double y = tops[0] - v.oy; FormattedText f = F("Arraste um vídeo para cá", 15, mut, w - HeadW - 40); d.DrawText(f, new Point(HeadW + 20, y + 49)); }
                 { int n = 0; foreach (KeyValuePair<string[], Rect> o in Offers()) { bool lit = n++ == hot && mode == Mode.None; Rect r = o.Value; d.DrawRoundedRectangle(U.R(lit ? "Raise" : "Lane"), null, new Rect(r.X, r.Y, r.Width + 8, r.Height), 4, 4); Brush ink = lit ? txt : mut; d.DrawText(G(o.Key[1], 14, ink), new Point(r.X + 14, r.Y + 12)); FormattedText f = F(o.Key[2], 14, ink, 260); d.DrawText(f, new Point(r.X + 40, r.Y + (r.Height - f.Height) / 2)); } }
@@ -243,7 +243,7 @@ namespace Klipa
             {
                 Clip o = Base.Find(grab.Id); Track tr = ed.P.TrackOf(grab); bool hit; double t = Math.Max(0, (p.X - down.X) / v.zoom + (mode == Mode.Left ? o.Start : o.End)); t = Snap(t, new[] { grab }, out hit); if (!hit) t = ed.Snapped(t); double min = Math.Max(0.04, 1 / ed.P.Fps); changed = true; bool media = (grab.Kind == MediaKind.Video || grab.Kind == MediaKind.Audio) && !grab.Frozen;
                 if (mode == Mode.Right) { double max = media && o.SrcDur > 0 ? o.Start + (o.SrcDur - o.In) / o.Speed : 1e9; if (!tr.Main || !ed.P.Magnet) { Clip n = tr.Clips.Where(c => c != grab && c.Start >= o.End - 1e-4).OrderBy(c => c.Start).FirstOrDefault(); if (n != null) max = Math.Min(max, n.Start); } t = Math.Min(max, Math.Max(o.Start + min, t)); grab.Dur = t - o.Start; if (ed.P.Magnet && tr.Main) foreach (Clip c in tr.Clips) if (c != grab) { Clip q = Base.Find(c.Id); if (q.Start >= o.End - 1e-4) c.Start = q.Start + (t - o.End); } }
-                else { double lo = media ? o.Start - o.In / o.Speed : 0; Clip n = tr.Clips.Where(c => c != grab && Base.Find(c.Id).End <= o.Start + 1e-4).OrderByDescending(c => c.End).FirstOrDefault(); if (n != null && !(ed.P.Magnet && tr.Main)) lo = Math.Max(lo, n.End); if (!(ed.P.Magnet && tr.Main)) lo = Math.Max(0, lo); t = Math.Max(lo, Math.Min(o.End - min, t)); double d = t - o.Start; grab.Start = t; grab.Dur = o.Dur - d; if (media) grab.In = Math.Max(0, o.In + d * o.Speed); foreach (string k in o.Keys.Keys) grab.Keys[k] = o.Keys[k].Select(x => new KeyPoint { T = x.T - d, V = x.V }).ToList(); }
+                else { double lo = media ? o.Start - o.In / o.Speed : 0; Clip n = tr.Clips.Where(c => c != grab && Base.Find(c.Id).End <= o.Start + 1e-4).OrderByDescending(c => c.End).FirstOrDefault(); if (n != null && !(ed.P.Magnet && tr.Main)) lo = Math.Max(lo, n.End); if (!(ed.P.Magnet && tr.Main)) lo = Math.Max(0, lo); t = Math.Max(lo, Math.Min(o.End - min, t)); double d = t - o.Start; grab.Start = t; grab.Dur = o.Dur - d; if (media) grab.In = Math.Max(0, o.In + d * o.Speed); foreach (string k in o.Keys.Keys) grab.Keys[k] = o.Keys[k].Select(x => new KeyPoint { T = x.T - d, V = x.V }).ToList(); grab.Words = Legendas.Shift(o.Words, -d); }
                 snapX = hit ? v.X(t) : -1; ed.Live(); ed.Player.Seek(mode == Mode.Left ? grab.Start : Math.Max(grab.Start, grab.End - 0.5 / ed.P.Fps));
             }
 

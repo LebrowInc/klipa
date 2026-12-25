@@ -63,8 +63,17 @@ Vem desligado. Com um limite, `Clips.Trim` roda depois de cada clipe salvo e man
 
 ## Versões e exportação
 
-- `src/Versoes.cs`: antes de gravar por cima, o projeto do disco vai para `%LOCALAPPDATA%\Klipa\Versões`. Fica tudo das últimas 2 horas, uma por hora por 2 dias, depois uma por dia, até 60. Voltar a uma versão guarda antes o que está na tela.
+- `src/Versoes.cs`: antes de gravar por cima, o projeto do disco vai para `%LOCALAPPDATA%\Klipa\Versões`. A cada 20 segundos o Editor vê se algo mudou e, no máximo uma vez por minuto, guarda uma versão, mesmo em projeto que ainda não tem nome. Fica tudo dos últimos 15 minutos, uma a cada 5 minutos por 2 horas, uma por hora por 2 dias, depois uma por dia, até 60. Voltar a uma versão guarda antes o que está na tela.
 - A exportação trabalha numa cópia do projeto (`MainWindow.Job`). Fechar a folha não cancela; o andamento fica no botão Exportar.
+
+## Legendas
+
+- `src/Fala.cs` é o reconhecedor. A rede é a Parakeet TDT 0.6B v3, da NVIDIA (CC BY 4.0). Quem faz as contas é o executor de redes do próprio Windows (`Windows.AI.MachineLearning`): primeiro no processador, com números de 8 bits; se o Windows não aceitar, na placa de vídeo, depois de uma conta de conferência (`Check`); por último, no processador com números comuns.
+- O arquivo baixado só tem os pesos, em 5 bits, e o vocabulário. O desenho da rede é montado na hora, só com operações antigas do ONNX. Quem faz o arquivo é `ferramentas/fala.js`. Trocar o arquivo pede nome, tamanho e soma novos em `Baixa`.
+- Medido em 79 frases do FLEURS em português: 6,0% de palavras erradas (5,7% sem comprimir), 14,5% com ruído forte. Em um Ryzen 5 5600G, 14 vezes mais rápido que o vídeo, com até 2 GB de memória, só enquanto ouve.
+- `src/Ouvido.cs` baixa o arquivo (`Baixa`: continua de onde parou, confere a soma) e ouve o projeto pelo mesmo `Mixer` da prévia, sem as músicas e efeitos do Klipa. Com jogo e voz separados, dá para ouvir só a voz.
+- `src/Legendas.cs` reparte as palavras em blocos, lê e grava SRT e faz a legenda seguir a fala quando o vídeo é cortado (`Follow`). `CapStyle` tem os jeitos prontos. Cada legenda é um clipe de texto comum com `Cap` ligado e o tempo de cada palavra em `Words`.
+- `src/CapTela.cs` é a aba e a telinha de baixar.
 
 ## Arte
 
@@ -89,7 +98,7 @@ Vem desligado. Com um limite, `Clips.Trim` roda depois de cada clipe salvo e man
 
 - `build.ps1`: compila tudo. Não baixa nada. `-So editor` ou `-So recorder` compila um só; `-SoMotor` compila o testador do motor.
 - `testar.sh`: motor de vídeo e som.
-- `testar-tela.sh`: janela do Editor, com fotos em `teste/ui`. A parte 3 mede se a agulha anda lisa na velocidade do monitor; a 4 é a das transições; a 5 mede a rolagem das listas; a 6 refaz as fotos de `docs/fotos`; a 7 confere o que entrou na 0.9.
+- `testar-tela.sh`: janela do Editor, com fotos em `teste/ui`. A parte 3 mede se a agulha anda lisa na velocidade do monitor; a 4 é a das transições; a 5 mede a rolagem das listas; a 6 refaz as fotos de `docs/fotos`; a 7 confere o que entrou na 0.9; a 8, as legendas; a 9 usa o reconhecedor de verdade, com o caminho dele em `KLIPA_FALA` e uma pasta de falas em WAV em `KLIPA_VOZ`. Com as duas, a parte "fala" do motor também roda.
 - `testar-rec.sh`: Recorder. As partes 1 e 3 só fotografam as telas; a 2 grava a tela por alguns segundos com um jogo de mentira e apaga os clipes no fim.
 - `testar-instalador.sh`: instala e remove os dois numa pasta de teste, sem mexer no registro.
 - `icone.ps1`: desenha os ícones.
@@ -100,9 +109,7 @@ Letras: Archivo e Shrikhand, em `fontes/`, são as da casa e vão nos dois progr
 
 ## Código em `src/`
 
-- Motor, usado pelos dois: `Seguro`, `Gpu`, `Compositor`, `shaders.hlsl`, `Media`, `Audio`, `Player`, `Export`, `Recorder`, `Assist`, `Music`, `Sons`, `Gif`, `Reverso`, `Trilhas`.
+- Motor, usado pelos dois: `Seguro`, `Gpu`, `Compositor`, `shaders.hlsl`, `Media`, `Audio`, `Player`, `Export`, `Recorder`, `Assist`, `Music`, `Sons`, `Gif`, `Reverso`, `Trilhas`, `Legendas`.
 - Visual, usado pelos dois: `Ui`, `Theme.xaml`, `Marca` (letras, logo e imagem de fundo), `Rastro` (a luz do logo).
-- Editor: `App`, `MainWindow`, `Inicio`, `Library`, `Textos`, `Samples`, `Inspector`, `Timeline`, `Preview`, `Sheets`, `Versoes`.
+- Editor: `App`, `MainWindow`, `Inicio`, `Library`, `Textos`, `Samples`, `Inspector`, `Timeline`, `Preview`, `Sheets`, `Versoes`, `Fala`, `Ouvido`, `CapTela`.
 - Recorder: `Agente` (motor em segundo plano), `Jogos` (o que conta como jogo), `Acervo` (títulos famosos e jogos instalados), `Aviso` (o cartão no canto do jogo), `RecTela`, `RecAjustes`, `Fita`, `Clipes`, `Teclas`.
-
-Próximo passo: legendas automáticas.

@@ -32,12 +32,12 @@ namespace Klipa
             new TextModel("Títulos", "Contorno", c => { T(c, "CONTORNO", "Anton", 200, Curtain, 0.6); c.Fill = "#00FFFFFF"; Line(c, 0.12, "#FFFFFF"); }),
             new TextModel("Títulos", "Etiqueta", c => { T(c, "Etiqueta", "Archivo Expanded", 100, Curtain, 0.5); Box(c, "#FFFFFF", 1, "#111111"); }),
 
-            new TextModel("Legendas", "Simples", c => { T(c, "Legenda do vídeo", "Archivo", 58); c.Y = 0.36; Line(c, 0.35); }),
-            new TextModel("Legendas", "Faixa preta", c => { T(c, "Legenda discreta", "Archivo", 54); c.Y = 0.36; Box(c, "#000000", 0.78); }),
-            new TextModel("Legendas", "Faixa branca", c => { T(c, "Legenda clara", "Archivo", 54); c.Y = 0.36; Box(c, "#FFFFFF", 1, "#111111"); }),
-            new TextModel("Legendas", "Amarela", c => { T(c, "Legenda amarela", "Archivo", 58); c.Y = 0.36; c.Fill = "#FFE14D"; Line(c, 0.4); }),
-            new TextModel("Legendas", "Palavra forte", c => { T(c, "PALAVRA FORTE", "Anton", 110, Far, 0.18); c.Y = 0.28; Line(c, 0.3); }),
-            new TextModel("Legendas", "De filme", c => { T(c, "Você demorou.", "Archivo", 50); c.Bold = false; c.Y = 0.4; c.Fill = "#F4EFE2"; c.Shadow = 0.9; }),
+            new TextModel("Rodapé", "Simples", c => { T(c, "Legenda do vídeo", "Archivo", 58); c.Y = 0.36; Line(c, 0.35); }),
+            new TextModel("Rodapé", "Faixa preta", c => { T(c, "Legenda discreta", "Archivo", 54); c.Y = 0.36; Box(c, "#000000", 0.78); }),
+            new TextModel("Rodapé", "Faixa branca", c => { T(c, "Legenda clara", "Archivo", 54); c.Y = 0.36; Box(c, "#FFFFFF", 1, "#111111"); }),
+            new TextModel("Rodapé", "Amarela", c => { T(c, "Legenda amarela", "Archivo", 58); c.Y = 0.36; c.Fill = "#FFE14D"; Line(c, 0.4); }),
+            new TextModel("Rodapé", "Palavra forte", c => { T(c, "PALAVRA FORTE", "Anton", 110, Far, 0.18); c.Y = 0.28; Line(c, 0.3); }),
+            new TextModel("Rodapé", "De filme", c => { T(c, "Você demorou.", "Archivo", 50); c.Bold = false; c.Y = 0.4; c.Fill = "#F4EFE2"; c.Shadow = 0.9; }),
 
             new TextModel("Nomes e créditos", "Nome e função", c => { T(c, "Seu nome\nO que você faz", "Archivo", 48); c.X = -0.3; c.Y = 0.32; c.Align = 0; c.LineGap = 1.2; Box(c, "#000000", 0.78); }),
             new TextModel("Nomes e créditos", "Nome que entra", c => { T(c, "Nome da pessoa", "Archivo", 54, Left, 0.6); c.X = -0.27; c.Y = 0.34; c.Align = 0; Box(c, "#000000", 0.75); }),

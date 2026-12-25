@@ -28,7 +28,7 @@ using Microsoft.Win32;
 #endif
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 [assembly: AssemblyProduct("Klipa")]
-[assembly: AssemblyVersion("0.9.0.0")]
+[assembly: AssemblyVersion("0.10.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
 namespace Klipa { static class U { public static Brush B(string s) { Brush b = (Brush)new BrushConverter().ConvertFromString(s); b.Freeze(); return b; } } }
@@ -95,10 +95,12 @@ static class Setup
         Link(mine, mine.Menu); if (desk) Link(mine, mine.Desk); if (mine == editor) Tie(true); else { RunValue("Klipa", null); RunValue("Klipa Recorder", boot ? "\"" + mine.Exe + "\" --fundo" : null); } Register(mine);
     }
     static void Link(App_ a, string p) { Type t = Type.GetTypeFromProgID("WScript.Shell"); object sh = Activator.CreateInstance(t), l = t.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, sh, new object[] { p }); Type u = l.GetType(); Action<string, object> set = (n, v) => u.InvokeMember(n, BindingFlags.SetProperty, null, l, new[] { v }); set("TargetPath", a.Exe); set("WorkingDirectory", Dir); set("Description", a.Note); u.InvokeMember("Save", BindingFlags.InvokeMethod, null, l, null); }
-    /// <summary>Apaga só o que o instalador deste programa pôs. Vídeos, clipes, projetos e ajustes ficam.</summary>
+    /// <summary>O reconhecedor de fala que o Editor baixou. São centenas de MB que não servem a mais ninguém.</summary>
+    static void Speech() { string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Klipa\Fala"); try { foreach (string f in new[] { "klipa-fala-1.bin", "klipa-fala-1.bin.parte" }) File.Delete(Path.Combine(d, f)); Directory.Delete(d); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
+    /// <summary>Apaga só o que o instalador deste programa pôs, e o reconhecedor de fala. Vídeos, clipes, projetos e ajustes ficam.</summary>
     static void Remove()
     {
-        Free(); if (File.Exists(mine.Exe)) File.Delete(mine.Exe); if (!other.Here && File.Exists(Papers)) File.Delete(Papers); if (system) { File.Delete(mine.Menu); File.Delete(mine.Desk); Registry.CurrentUser.DeleteSubKeyTree(mine.Key, false); if (mine == editor) Tie(false); else RunValue("Klipa Recorder", null); }
+        Free(); if (File.Exists(mine.Exe)) File.Delete(mine.Exe); if (!other.Here && File.Exists(Papers)) File.Delete(Papers); if (system) { File.Delete(mine.Menu); File.Delete(mine.Desk); Registry.CurrentUser.DeleteSubKeyTree(mine.Key, false); if (mine == editor) { Tie(false); Speech(); } else RunValue("Klipa Recorder", null); }
         // um programa não apaga a si mesmo: o Windows faz isso logo depois de ele fechar. Os dois comandos vão com o caminho completo, para não serem trocados por outros de mesmo nome
         string sys = Environment.SystemDirectory; if (string.Equals(Me, mine.Out, StringComparison.OrdinalIgnoreCase)) Process.Start(new ProcessStartInfo(Path.Combine(sys, "cmd.exe"), "/d /c \"\"" + Path.Combine(sys, "ping.exe") + "\" -n 3 127.0.0.1 >nul & del \"" + mine.Out + "\" & rmdir \"" + Dir + "\"\"") { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = sys }).Dispose(); else { if (File.Exists(mine.Out)) File.Delete(mine.Out); if (Directory.Exists(Dir) && Directory.GetFileSystemEntries(Dir).Length == 0) Directory.Delete(Dir); }
     }

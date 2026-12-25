@@ -1,10 +1,10 @@
 #!/bin/bash
 # Usa a janela de verdade, fora da área visível. As fotos ficam em teste/ui/<parte>.
-# 1, 2 e 4 (transições) rodam juntas. 3 e 5 rodam sozinhas, porque medem fluidez: da linha do tempo e da lista de efeitos. 6 tira as fotos de docs/fotos. 7 confere o que entrou na 0.9.
-# Uso: bash testar-tela.sh [1 2 4 7 3 5 6]
+# 1, 2 e 4 (transições) rodam juntas. 3 e 5 rodam sozinhas, porque medem fluidez: da linha do tempo e da lista de efeitos. 6 tira as fotos de docs/fotos. 7 confere o que entrou na 0.9, 8 as legendas e 9 as legendas com o reconhecedor de verdade (caminho dele em KLIPA_FALA e pasta de vozes em KLIPA_VOZ).
+# Uso: bash testar-tela.sh [1 2 4 7 8 9 3 5 6]
 [ -f teste/base.mp4 ] || { echo "rode antes: bash testar.sh 1"; exit 1; }
-S="${*:-1 2 4 7 3 5}"; V=$(cygpath -w "$PWD/teste/base.mp4")
-go() { rm -rf "teste/ui/$1"; mkdir -p "teste/ui/$1"; timeout 80 "./${PASTA:-dist}/Klipa Editor.exe" --teste-tela "$(cygpath -w "$PWD/teste/ui/$1")" "$V" $1; }
+S="${*:-1 2 4 7 8 9 3 5}"; V=$(cygpath -w "$PWD/teste/base.mp4")
+go() { rm -rf "teste/ui/$1"; mkdir -p "teste/ui/$1"; timeout 100 "./${PASTA:-dist}/Klipa Editor.exe" --teste-tela "$(cygpath -w "$PWD/teste/ui/$1")" "$V" $1; }
 for i in $S; do [[ $i == [35] ]] || go $i & done; wait
 for i in $S; do [[ $i == [35] ]] && go $i; done
 for i in $S; do cut -c1-700 teste/ui/$i/tela.txt; rm -rf teste/ui/$i/saida teste/ui/$i/dados/Gravando; [ -f teste/ui/$i/dados/registro.txt ] && cut -c1-300 teste/ui/$i/dados/registro.txt | grep -E "^20"; done

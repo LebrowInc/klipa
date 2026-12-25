@@ -8,7 +8,7 @@ Diga a versão, o que acontece e como repetir. Correções saem sempre na versã
 
 ## O que o Klipa faz para proteger você
 
-- **Não usa a internet.** Não tem conta, anúncio, estatística nem atualização automática.
+- **Quase não usa a internet.** Não tem conta, anúncio, estatística nem atualização automática. A exceção é o reconhecedor de fala das legendas, que só é baixado se você aceitar, por conexão segura, e só é usado se a soma SHA-256 bater com a que está dentro do programa.
 - **Não pede administrador.** Instala só na sua conta, em `%LOCALAPPDATA%\Programs\Klipa`.
 - **Desconfia de projeto dos outros.** Todo `.klipa` passa por `src/Seguro.cs` antes de abrir. Endereço de internet ou de rede desconhecida é recusado, porque só de procurar o arquivo o Windows mostraria a sua conta ao servidor.
 - **Só carrega DLL do Windows.** Um arquivo malicioso na pasta de downloads não entra junto com o instalador.

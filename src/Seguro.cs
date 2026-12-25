@@ -52,16 +52,21 @@ namespace Klipa
         /// <summary>Confere um projeto inteiro, campo por campo, antes de ele chegar à tela.</summary>
         public static void Limpar(Project p, string projeto)
         {
-            Campos(p); p.W = Entre(p.W, 16, 8192); p.H = Entre(p.H, 16, 8192); p.Fps = Entre(p.Fps, 1, 240); p.Volume = Entre(p.Volume, 0, 16); p.Back = Tinta(p.Back, "#000000");
+            Campos(p); if (p.Id == null || p.Id.Length != 32 || !p.Id.All(Uri.IsHexDigit)) p.Id = Guid.NewGuid().ToString("N"); /* vira nome de pasta */ p.W = Entre(p.W, 16, 8192); p.H = Entre(p.H, 16, 8192); p.Fps = Entre(p.Fps, 1, 240); p.Volume = Entre(p.Volume, 0, 16); p.Back = Tinta(p.Back, "#000000");
             p.Markers = p.Markers.Where(Conta).Select(m => Entre(m, 0, 360000)).Take(5000).ToList(); p.Media = p.Media.Where(m => m != null).Take(20000).ToList(); foreach (MediaItem m in p.Media) { Campos(m); m.Path = Perto(m.Path, projeto); m.Dur = Math.Max(0, m.Dur); m.W = Entre(m.W, 0, 65536); m.H = Entre(m.H, 0, 65536); m.Rot &= 3; }
             p.Tracks = p.Tracks.Where(t => t != null).Take(200).ToList(); if (!p.Tracks.Any(t => t.Main)) p.Tracks.Insert(0, new Track { Main = true }); Track main = p.Tracks.First(t => t.Main); HashSet<string> ids = new HashSet<string>(); int left = 20000;
+            p.CapSize = Entre(p.CapSize, -1, 2); if (p.CapLook != null) { p.CapLook.Kind = MediaKind.Text; p.CapLook.Cap = true; p.CapLook.Path = ""; Track look = new Track(); look.Clips.Add(p.CapLook); p.CapLook = null; List<Track> real = p.Tracks; try { p.Tracks = new List<Track> { look }; Clipes(p, null, projeto, ids, ref left); if (look.Clips.Count == 1) p.CapLook = look.Clips[0]; } finally { p.Tracks = real; } }
+            Clipes(p, main, projeto, ids, ref left);
+        }
+        static void Clipes(Project p, Track main, string projeto, HashSet<string> ids, ref int left)
+        {
             foreach (Track t in p.Tracks)
             {
                 t.Main = t == main; t.Clips = (t.Clips ?? new List<Clip>()).Where(c => c != null).Take(left).ToList(); left -= t.Clips.Count; foreach (Clip c in t.Clips)
                 {
                     Campos(c); if (c.Id == "" || !ids.Add(c.Id)) ids.Add(c.Id = Guid.NewGuid().ToString("N")); if (c.HasFile) c.Path = Perto(c.Path, projeto); else c.Path = ""; c.AudioTrack = Entre(c.AudioTrack, 0, 63); if (c.RevOf != null) { c.RevOf = c.Kind == MediaKind.Video || c.Kind == MediaKind.Audio ? Perto(c.RevOf, projeto) : null; c.RevA = Entre(c.RevA, 0, 360000); c.RevB = Entre(c.RevB, c.RevA + 0.05, 360000); } if (c.Lut != null) c.Lut = Perto(c.Lut, projeto);
                     c.Speed = Entre(c.Speed, .1, 10); c.Dur = Entre(c.Dur, .02, 360000); c.Start = Entre(c.Start, 0, 360000); c.In = Math.Max(0, c.In); c.SrcDur = Math.Max(0, c.SrcDur); c.SrcW = Entre(c.SrcW, 0, 65536); c.SrcH = Entre(c.SrcH, 0, 65536); c.Rot &= 3; c.Scale = Entre(c.Scale, 0, 100); c.Size = Entre(c.Size, 1, 4000); c.StrokeW = Entre(c.StrokeW, 0, 1000); c.LineGap = Entre(c.LineGap, .1, 10); c.Wrap = Entre(c.Wrap, 0, 4); c.Volume = Entre(c.Volume, 0, 16); c.RampA = Entre(c.RampA, 0, 1); c.RampB = Entre(c.RampB, 0, 1);
-                    c.CropL = Entre(c.CropL, 0, .99); c.CropR = Entre(c.CropR, 0, .99); c.CropT = Entre(c.CropT, 0, .99); c.CropB = Entre(c.CropB, 0, .99); c.ChromaColor = Tinta(c.ChromaColor, "#00FF00"); c.CutInk = Tinta(c.CutInk, null); c.Fill = Tinta(c.Fill, "#FFFFFF"); c.Stroke = Tinta(c.Stroke, "#000000"); c.Box = Tinta(c.Box, "#000000"); c.Color = Valores(c.Color); c.Fx = Valores(c.Fx);
+                    c.CropL = Entre(c.CropL, 0, .99); c.CropR = Entre(c.CropR, 0, .99); c.CropT = Entre(c.CropT, 0, .99); c.CropB = Entre(c.CropB, 0, .99); c.ChromaColor = Tinta(c.ChromaColor, "#00FF00"); c.CutInk = Tinta(c.CutInk, null); c.WordInk = Tinta(c.WordInk, "#FFE14D"); if (c.WordFx < 0 || c.WordFx > 3) c.WordFx = 0; if (c.Words != null) c.Words = c.Words.Where(w => w != null && !string.IsNullOrEmpty(w.W) && w.W.Length < 400 && Conta(w.A) && Conta(w.B)).Take(2000).Select(w => new Dita { W = w.W, A = Entre(w.A, -360000, 360000), B = Entre(w.B, -360000, 360000) }).OrderBy(w => w.A).ToList(); c.Cap &= c.Kind == MediaKind.Text; c.Fill = Tinta(c.Fill, "#FFFFFF"); c.Stroke = Tinta(c.Stroke, "#000000"); c.Box = Tinta(c.Box, "#000000"); c.Color = Valores(c.Color); c.Fx = Valores(c.Fx);
                     c.Keys = c.Keys.Where(k => k.Value != null && Clip.Animatable.Contains(k.Key)).ToDictionary(k => k.Key, k => k.Value.Where(x => x != null && Conta(x.T) && Conta(x.V)).Take(20000).Select(x => new KeyPoint { T = Entre(x.T, -360000, 360000), V = Entre(x.V, -1e6, 1e6) }).OrderBy(x => x.T).ToList());
                 }
             }

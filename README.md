@@ -2,7 +2,7 @@
 
 ![Tela inicial do Klipa Editor](docs/fotos/inicio.png)
 
-Um editor de vídeo e um gravador de jogos para Windows. De graça, sem conta, sem marca d'água e sem internet.
+Um editor de vídeo e um gravador de jogos para Windows. De graça, sem conta e sem marca d'água. Seus vídeos nunca saem do seu computador.
 
 ## Baixar
 
@@ -29,12 +29,13 @@ Get-FileHash .\Instalar-Klipa-Editor.exe
 ![Editando um vídeo com texto, filtro e música](docs/fotos/editor.png)
 
 - Vídeo, foto, música, voz e texto na mesma linha do tempo
+- Legendas automáticas em português e mais 24 línguas, feitas no seu computador, com 12 estilos e arquivos SRT
 - 143 transições, além de efeitos, filtros, textos prontos e músicas livres
 - Vertical, quadrado ou do tamanho que você quiser, até 8K
 - Câmera lenta lisa, vídeo ao contrário, quadro congelado, chroma key e estabilização
 - Efeitos sonoros, redução de ruído e quadros-chave
 - Exporta enquanto você continua editando
-- Guarda versões anteriores do projeto
+- Guarda uma cópia do projeto a cada minuto
 - Exporta em MP4, AV1, GIF, MP3, M4A e WAV, usando a placa de vídeo
 - Três jeitos de usar: Rápido, Completo e Pro
 
@@ -75,4 +76,4 @@ Os programas e os instaladores saem em `dist`. Como tudo funciona por dentro: [d
 
 ## Créditos
 
-Músicas de HoliznaCC0 e SubspaceAudio, em domínio público. Transições do [gl-transitions](https://gl-transitions.com), licença MIT. Letras sob OFL e Apache 2.0. A licença de cada coisa está ao lado dela, em `musicas`, `src/transicoes` e `fontes`.
+Músicas de HoliznaCC0 e SubspaceAudio, em domínio público. Transições do [gl-transitions](https://gl-transitions.com), licença MIT. Letras sob OFL e Apache 2.0. As legendas automáticas usam o [Parakeet TDT 0.6B v3](https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3), da NVIDIA, licença [CC BY 4.0](https://creativecommons.org/licenses/by/4.0/deed.pt-br), comprimido para o Klipa a partir da [conversão para ONNX](https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx) de istupakov. A NVIDIA não participa do Klipa. A licença de cada coisa está ao lado dela, em `musicas`, `src/transicoes` e `fontes`.

@@ -29,27 +29,32 @@ namespace Klipa
             List<Versao> r = new List<Versao>(); string d = Of_(project); if (!Directory.Exists(d)) return r;
             foreach (string f in Directory.GetFiles(d, "*.klipa")) { DateTime t; if (DateTime.TryParseExact(IOPath.GetFileNameWithoutExtension(f), Form, CultureInfo.InvariantCulture, DateTimeStyles.None, out t)) r.Add(new Versao { File = f, When = t }); } return r.OrderByDescending(x => x.When).ToList();
         }
-        /// <summary>Guarda o que está no disco agora. Entre uma versão e outra passam pelo menos 5 minutos, a não ser que "sure" peça na hora.</summary>
+        /// <summary>Guarda o que está no disco agora. Entre uma versão e outra passa pelo menos 1 minuto, a não ser que "sure" peça na hora.</summary>
         public static void Keep(string project, bool sure)
         {
             try
             {
                 FileInfo now = new FileInfo(project); if (!now.Exists || now.Length == 0) return; DateTime at = now.LastWriteTime; List<Versao> l = Of(project);
-                if (l.Count > 0) { if (!sure && (at - l[0].When).TotalMinutes < 5) return; if (new FileInfo(l[0].File).Length == now.Length && File.ReadAllBytes(l[0].File).SequenceEqual(File.ReadAllBytes(project))) return; }
-                string d = Of_(project); Directory.CreateDirectory(d); string to = IOPath.Combine(d, at.ToString(Form, CultureInfo.InvariantCulture) + ".klipa"); if (File.Exists(to)) return; File.Copy(project, to); l.Insert(0, new Versao { File = to, When = at }); foreach (Versao v in Extra(l, DateTime.Now)) File.Delete(v.File);
+                if (l.Count > 0) { if (!sure && (at - l[0].When).TotalSeconds < 59) return; if (new FileInfo(l[0].File).Length == now.Length && File.ReadAllBytes(l[0].File).SequenceEqual(File.ReadAllBytes(project))) return; }
+                string d = Of_(project); Directory.CreateDirectory(d); string to = IOPath.Combine(d, at.ToString(Form, CultureInfo.InvariantCulture) + ".klipa"); if (File.Exists(to)) return; File.Copy(project, to); l.Insert(0, new Versao { File = to, When = at }); Thin(l);
             }
             catch (Exception e) { Log.Write("guardar versão", e); } // sem versão guardada, salvar continua funcionando
         }
+        static void Thin(List<Versao> l) { foreach (Versao v in Extra(l, DateTime.Now)) File.Delete(v.File); }
+        /// <summary>O backup de quem ainda não salvou, ou desligou "Salvar sozinho": uma versão por minuto, sem tocar no arquivo da pessoa.</summary>
+        public static void Step(string project, string text) { try { List<Versao> l = Of(project); if (l.Count > 0 && (DateTime.Now - l[0].When).TotalSeconds < 59) return; Put(project, text); Thin(Of(project)); } catch (Exception e) { Log.Write("backup", e); } }
+        /// <summary>O projeto ganhou um nome: as versões de quando ele não tinha vão junto.</summary>
+        public static void Move(string from, string to) { try { string a = Of_(from), b = Of_(to); if (!Directory.Exists(a)) return; Directory.CreateDirectory(b); foreach (string f in Directory.GetFiles(a)) { string t = IOPath.Combine(b, IOPath.GetFileName(f)); if (!File.Exists(t)) File.Move(f, t); } Directory.Delete(a, true); } catch (Exception e) { Log.Write("levar versões", e); } }
         /// <summary>Antes de voltar a uma versão, o projeto como está na tela também vira versão.</summary>
         public static void Put(string project, string text)
         {
             try { List<Versao> l = Of(project); if (l.Count > 0 && File.ReadAllText(l[0].File, Encoding.UTF8) == text) return; string d = Of_(project); Directory.CreateDirectory(d); DateTime at = DateTime.Now; string to; while (File.Exists(to = IOPath.Combine(d, at.ToString(Form, CultureInfo.InvariantCulture) + ".klipa"))) at = at.AddSeconds(1); File.WriteAllText(to, text, Encoding.UTF8); } catch (Exception e) { Log.Write("guardar versão", e); }
         }
-        /// <summary>O que já pode sair: das últimas 2 horas fica tudo, dos últimos 2 dias uma por hora, e depois uma por dia.</summary>
+        /// <summary>O que já pode sair: dos últimos 15 minutos fica tudo, das últimas 2 horas uma a cada 5 minutos, dos últimos 2 dias uma por hora, e depois uma por dia.</summary>
         public static List<Versao> Extra(List<Versao> l, DateTime now)
         {
             List<Versao> go = new List<Versao>(); HashSet<string> seen = new HashSet<string>(); int kept = 0;
-            foreach (Versao v in l.OrderByDescending(x => x.When)) { double h = (now - v.When).TotalHours; string slot = h < 2 ? null : v.When.ToString(h < 48 ? "yyyyMMddHH" : "yyyyMMdd"); if (kept >= Most || slot != null && !seen.Add(slot)) go.Add(v); else kept++; } return go;
+            foreach (Versao v in l.OrderByDescending(x => x.When)) { double h = (now - v.When).TotalHours; string slot = h < .25 ? null : h < 2 ? v.When.ToString("yyyyMMddHH") + v.When.Minute / 5 : v.When.ToString(h < 48 ? "yyyyMMddHH" : "yyyyMMdd"); if (kept >= Most || slot != null && !seen.Add(slot)) go.Add(v); else kept++; } return go;
         }
         /// <summary>Projetos em que ninguém mexe há meio ano não precisam mais das versões.</summary>
         public static void Clean() { try { if (Directory.Exists(Root)) foreach (string d in Directory.GetDirectories(Root)) if ((DateTime.Now - Directory.GetLastWriteTime(d)).TotalDays > 180) Directory.Delete(d, true); } catch (Exception e) { Log.Write("limpar versões", e); } }
@@ -61,8 +66,8 @@ namespace Klipa
         volatile bool closed; readonly MainWindow win; const int W = 208, H = 117;
         public VersionsSheet(MainWindow w)
         {
-            win = w; Editor ed = w.Ed; Margin = new Thickness(28, 22, 22, 24); Children.Add(new Titulo("Versões anteriores", 46)); List<Versao> l = ed.FilePath == null ? new List<Versao>() : Versoes.Of(ed.FilePath);
-            if (l.Count == 0) { TextBlock none = U.T(ed.FilePath == null ? "Salve o projeto para começar a guardar versões." : "Nenhuma ainda. A primeira aparece quando o projeto mudar.", 15, "Mut"); none.Margin = new Thickness(0, 14, 0, 6); Children.Add(none); return; }
+            win = w; Editor ed = w.Ed; Margin = new Thickness(28, 22, 22, 24); Children.Add(new Titulo("Versões anteriores", 46)); List<Versao> l = Versoes.Of(ed.Key);
+            if (l.Count == 0) { TextBlock none = U.T("Nenhuma ainda. A primeira aparece quando o projeto mudar.", 15, "Mut"); none.Margin = new Thickness(0, 14, 0, 6); Children.Add(none); return; }
             WrapPanel g = Tiles.Wrap(); g.Margin = new Thickness(-4, 18, 0, 0); List<Image> pics = new List<Image>(); List<TextBlock> infos = new List<TextBlock>();
             foreach (Versao v in l)
             {
