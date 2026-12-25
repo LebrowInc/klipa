@@ -43,9 +43,28 @@ Nada é lido de dentro do jogo. Sem jogo aberto não há captura: o Windows avis
 
 ## Formato e tamanho
 
-O Recorder grava em HEVC com taxa variável quando a placa codifica e o Windows abre esse formato; senão, em H.264. Em Ajustes > Qualidade, "Formato que abre em tudo" força o H.264. O som da fita temporária é comprimido sem perda (`Aperto`, em `src/Recorder.cs`), e o do clipe sai em AAC de 192 kb/s.
+O Recorder grava em HEVC com taxa variável quando a placa codifica e o Windows abre esse formato; senão, em H.264. Em Ajustes > Qualidade, "Formato que abre em tudo" força o H.264. O som da fita temporária é comprimido sem perda (`Aperto`, em `src/Recorder.cs`), e o do clipe sai em AAC de 192 kb/s. Com jogo e microfone ligados, o clipe leva mais duas faixas, só o jogo (160 kb/s) e só a voz (96 kb/s).
 
 Medido com um clipe de CS2: o HEVC ocupou cerca de 20% menos em ação e 80% menos em cena parada. Cinco minutos em 720p, 60 quadros, passaram de 269 MB de fita para cerca de 180 MB, e o clipe fica com cerca de 130 MB.
+
+### Faixas separadas
+
+`src/Trilhas.cs` marca as faixas extras como desligadas e do mesmo grupo da principal: todo tocador toca só a mistura. O leitor do Windows lista as faixas em outra ordem, então `MediaFile.SoundStreams` casa cada uma pela taxa de som. Por isso as três taxas precisam ser diferentes. No Editor, "Separar jogo e voz" cria um clipe de som para cada.
+
+### Limite de espaço
+
+Vem desligado. Com um limite, `Clips.Trim` roda depois de cada clipe salvo e manda os mais antigos para a lixeira. Só entra na conta o que tem o nome que o Recorder deu. Nunca saem: o mais novo, os renomeados, os cortes e os usados em projetos recentes do Editor. Sem lixeira no disco, ou se um projeto não puder ser lido, nada sai. A lixeira também ocupa espaço até ser esvaziada.
+
+## Tempo: lento, parado e ao contrário
+
+- **Câmera lenta**: `Compositor.Between` acha para onde cada pedaço da imagem andou entre dois quadros e desenha o que falta. Onde não tem certeza, mistura os dois. Custa cerca de 3 ms por quadro em 720p. Desliga em "Movimento liso".
+- **Quadro parado**: `Clip.Frozen`. O clipe mostra sempre o quadro de `In`, sem som.
+- **Ao contrário**: `src/Reverso.cs` faz uma cópia virada em `%LOCALAPPDATA%\Klipa\Ao contrário` e o clipe passa a usá-la. O projeto guarda o original (`RevOf`); se a cópia sumir, é refeita. Cópias sem uso há 90 dias são apagadas.
+
+## Versões e exportação
+
+- `src/Versoes.cs`: antes de gravar por cima, o projeto do disco vai para `%LOCALAPPDATA%\Klipa\Versões`. Fica tudo das últimas 2 horas, uma por hora por 2 dias, depois uma por dia, até 60. Voltar a uma versão guarda antes o que está na tela.
+- A exportação trabalha numa cópia do projeto (`MainWindow.Job`). Fechar a folha não cancela; o andamento fica no botão Exportar.
 
 ## Arte
 
@@ -57,6 +76,8 @@ Medido com um clipe de CS2: o HEVC ocupou cerca de 20% menos em ação e 80% men
 - Transições: 143, em `src/transicoes/`, uma por arquivo, vindas do gl-transitions (MIT). `ferramentas/transicoes.js` converte de GLSL para HLSL. Nome, grupo, cor e lado ficam em `Catalog`. A transição mora no clipe que entra (`Clip.Cut`) e não muda o tempo do vídeo.
 - Textos prontos: `src/Textos.cs`, separados por uso.
 - Músicas gravadas: `musicas/*.m4a`, em domínio público, com a origem em `musicas/DE-ONDE-VIERAM.txt`. `ferramentas/musica.cs` mede, corta e iguala o volume. As outras cinco são tocadas pelo próprio programa em `src/Music.cs`.
+- Efeitos sonoros: 31, feitos por conta em `src/Sons.cs`, sem gravação de ninguém. `Sons.All` tem nome e grupo de cada um.
+- Texto: `Clip.Wrap` é a largura da linha em relação ao quadro; 0 não quebra, que é como os projetos antigos abrem.
 
 - Nomes, grupos e força de entrada ficam em `Catalog`, em `src/Model.cs`. As contas ficam em `src/shaders.hlsl`: os 12 primeiros efeitos em `Main`, os outros em `MainX`, que só roda quando um deles está em uso.
 - A montagem já deixa os programas da placa prontos na pasta `placa/` e os embute. Compilar na abertura custava de 1 a 3 segundos.
@@ -68,7 +89,7 @@ Medido com um clipe de CS2: o HEVC ocupou cerca de 20% menos em ação e 80% men
 
 - `build.ps1`: compila tudo. Não baixa nada. `-So editor` ou `-So recorder` compila um só; `-SoMotor` compila o testador do motor.
 - `testar.sh`: motor de vídeo e som.
-- `testar-tela.sh`: janela do Editor, com fotos em `teste/ui`. A parte 3 mede se a agulha anda lisa na velocidade do monitor; a 4 é a das transições; a 5 mede a rolagem das listas; a 6 refaz as fotos de `docs/fotos`.
+- `testar-tela.sh`: janela do Editor, com fotos em `teste/ui`. A parte 3 mede se a agulha anda lisa na velocidade do monitor; a 4 é a das transições; a 5 mede a rolagem das listas; a 6 refaz as fotos de `docs/fotos`; a 7 confere o que entrou na 0.9.
 - `testar-rec.sh`: Recorder. As partes 1 e 3 só fotografam as telas; a 2 grava a tela por alguns segundos com um jogo de mentira e apaga os clipes no fim.
 - `testar-instalador.sh`: instala e remove os dois numa pasta de teste, sem mexer no registro.
 - `icone.ps1`: desenha os ícones.
@@ -79,9 +100,9 @@ Letras: Archivo e Shrikhand, em `fontes/`, são as da casa e vão nos dois progr
 
 ## Código em `src/`
 
-- Motor, usado pelos dois: `Seguro`, `Gpu`, `Compositor`, `shaders.hlsl`, `Media`, `Audio`, `Player`, `Export`, `Recorder`, `Assist`, `Music`.
+- Motor, usado pelos dois: `Seguro`, `Gpu`, `Compositor`, `shaders.hlsl`, `Media`, `Audio`, `Player`, `Export`, `Recorder`, `Assist`, `Music`, `Sons`, `Gif`, `Reverso`, `Trilhas`.
 - Visual, usado pelos dois: `Ui`, `Theme.xaml`, `Marca` (letras, logo e imagem de fundo), `Rastro` (a luz do logo).
-- Editor: `App`, `MainWindow`, `Inicio`, `Library`, `Textos`, `Samples`, `Inspector`, `Timeline`, `Preview`, `Sheets`.
+- Editor: `App`, `MainWindow`, `Inicio`, `Library`, `Textos`, `Samples`, `Inspector`, `Timeline`, `Preview`, `Sheets`, `Versoes`.
 - Recorder: `Agente` (motor em segundo plano), `Jogos` (o que conta como jogo), `Acervo` (títulos famosos e jogos instalados), `Aviso` (o cartão no canto do jogo), `RecTela`, `RecAjustes`, `Fita`, `Clipes`, `Teclas`.
 
 Próximo passo: legendas automáticas.

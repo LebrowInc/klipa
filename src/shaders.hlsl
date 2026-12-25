@@ -302,3 +302,44 @@ float4 Tudo(V i, uniform bool mais)
 }
 float4 Main(V i) : SV_Target { return Tudo(i, false); }
 float4 MainX(V i) : SV_Target { return Tudo(i, true); }
+
+// ---------------- câmera lenta lisa ----------------
+// Acha, para cada ponto do quadro que falta, de onde ele veio no quadro A (t0) e para onde vai no quadro B (t1). Começa numa imagem bem pequena, onde
+// um movimento grande vira poucos pontos, e vai acertando nas maiores. O movimento é guardado em partes do quadro: x, y e, em z, o quanto não bateu.
+// Menor: reduz a imagem com quatro leituras espalhadas. c[2].xy = distância das leituras.
+float4 Menor(V i) : SV_Target { float2 d = c[2].xy; return (t0.SampleLevel(sm, i.uv - d, 0) + t0.SampleLevel(sm, i.uv + d, 0) + t0.SampleLevel(sm, i.uv + float2(d.x, -d.y), 0) + t0.SampleLevel(sm, i.uv + float2(-d.x, d.y), 0)) / 4; }
+// c[2].xy = um ponto desta imagem; c[2].z = instante entre A e B (0 a 1)
+// Compara o desenho, não o brilho: numa tela que escurece, o que está parado continua parado.
+float Bate(float2 a, float2 b, float2 d, int n)
+{
+    float3 k[25], m = 0; int j = 0, r = n * 2 + 1; [unroll(5)] for (int y = 0; y < r; y++) [unroll(5)] for (int x = 0; x < r; x++) { float2 o = float2(x - n, y - n) * d; k[j] = t0.SampleLevel(sm, a + o, 0).rgb - t1.SampleLevel(sm, b + o, 0).rgb; m += k[j]; j++; }
+    m /= j; float s = 0; [unroll(25)] for (int i = 0; i < r * r; i++) s += dot(abs(k[i] - m), 1); return s / (r * r) + dot(abs(m), 0.2);
+}
+float Erro(float2 p, float2 v)
+{
+    float2 a = p - v * c[2].z, b = p + v * (1 - c[2].z), f = step(0, min(a, b)) * step(max(a, b), 1); return Bate(a, b, c[2].xy, 2) + (1 - f.x * f.y) * 0.08; // sair do quadro só se valer muito a pena
+}
+// c[2].w = já existe um resultado para melhorar (t2); c[3].x = até onde procurar em volta; c[3].y = tamanho do passo, em pontos
+float4 Mover(V i) : SV_Target
+{
+    float2 px = c[2].xy, m = 0; float e = Erro(i.uv, 0) * 0.92 - 0.004; // empate fica parado: placar e mira não tremem
+    if (c[2].w > 0.5) [loop] for (int k = 0; k < 5; k++) { float2 o = k == 0 ? 0 : k == 1 ? float2(3, 0) : k == 2 ? float2(-3, 0) : k == 3 ? float2(0, 3) : float2(0, -3); float2 v = t2.SampleLevel(sm, i.uv + o * px, 0).xy; float q = Erro(i.uv, v) + (k > 0 ? 0.002 : 0); if (q < e) { e = q; m = v; } }
+    float2 base = m; int r = (int)c[3].x;
+    [loop] for (int y = -r; y <= r; y++) [loop] for (int x = -r; x <= r; x++) { if (x == 0 && y == 0) continue; float2 v = base + float2(x, y) * px * c[3].y; float q = Erro(i.uv, v) + 0.0015 * (abs(x) + abs(y)) * c[3].y; if (q < e) { e = q; m = v; } }
+    return float4(m, max(e, 0), 1);
+}
+// Alisa: de cada ponto e seus vizinhos, fica o movimento mais parecido com o de todos. Tira os pontos soltos sem borrar a beirada das coisas.
+float4 Alisar(V i) : SV_Target
+{
+    float3 q[9]; int j; [unroll] for (j = 0; j < 9; j++) q[j] = t0.SampleLevel(sm, i.uv + float2(j % 3 - 1, j / 3 - 1) * c[2].xy, 0).xyz; float best = 1e9; float3 r = q[4];
+    [unroll] for (j = 0; j < 9; j++) { float d = 0; [unroll] for (int k = 0; k < 9; k++) d += length(q[j].xy - q[k].xy); if (j == 4) d *= 0.95; if (d < best) { best = d; r = q[j]; } } return float4(r, 1);
+}
+// Junta: cada lado é puxado para o meio do caminho, mas só onde isso encaixa melhor do que deixar parado, conferido na imagem inteira.
+float4 Meio(V i) : SV_Target
+{
+    float f = c[2].z; float2 v = t2.SampleLevel(sm, i.uv, 0).xy; float still = Bate(i.uv, i.uv, c[3].zw * 1.5, 1) + 0.002, moved = Bate(i.uv - v * f, i.uv + v * (1 - f), c[3].zw * 1.5, 1) + 0.012; // quase igual parado: fica parado
+    v *= 1 - smoothstep(0.75, 1.05, moved / still); float2 pa = i.uv - v * f, pb = i.uv + v * (1 - f); float g = f; bool oa = any(pa < 0) || any(pa > 1), ob = any(pb < 0) || any(pb > 1); if (oa && !ob) g = 1; if (ob && !oa) g = 0;
+    return float4(lerp(t0.SampleLevel(sm, pa, 0).rgb, t1.SampleLevel(sm, pb, 0).rgb, g), 1);
+}
+// Sem placa de vídeo: só mistura os dois.
+float4 Mistura(V i) : SV_Target { return float4(lerp(t0.SampleLevel(sm, i.uv, 0).rgb, t1.SampleLevel(sm, i.uv, 0).rgb, c[2].z), 1); }

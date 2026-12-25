@@ -4,9 +4,9 @@ param([switch]$SoMotor,[string]$Pasta="dist",[ValidateSet('tudo','editor','recor
 $ErrorActionPreference = 'Stop'
 $raiz = $PSScriptRoot; $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"; $out = Join-Path $raiz $Pasta; New-Item -ItemType Directory -Force $out | Out-Null
 $refs = 'System.dll','System.Core.dll','System.Xaml.dll','System.Web.Extensions.dll','System.Drawing.dll','System.Windows.Forms.dll','WPF\WindowsBase.dll','WPF\PresentationCore.dll','WPF\PresentationFramework.dll' | ForEach-Object { "/r:$fw\$_" }
-$motor = 'Seguro','Interop','Gpu','Model','Media','Compositor','Audio','Player','Export','Assist','Recorder','Music'
+$motor = 'Seguro','Interop','Gpu','Model','Gif','Media','Compositor','Audio','Player','Export','Assist','Reverso','Trilhas','Recorder','Music','Sons'
 $listas = @{
-  motor    = $motor + 'SelfTest','EngineMain','Clipes','Rastro','Marca'
+  motor    = $motor + 'SelfTest','Settings','EngineMain','Clipes','Rastro','Marca'
   recorder = $motor + 'Settings','Teclas','Jogos','Acervo','Aviso','Agente','Rastro','Ui','Marca','Fita','Clipes','RecTela','RecAjustes','RecTest'
   editor   = @(Get-ChildItem "$raiz\src\*.cs" | ForEach-Object BaseName | Where-Object { $_ -notin 'EngineMain','Jogos','Acervo','Aviso','Agente','Fita','RecTela','RecAjustes','RecTest','SelfTest' })
 }
@@ -18,7 +18,7 @@ function Letras($programa, [switch]$Extras) {
 # Os programas da placa de vídeo saem daqui prontos. Compilar na abertura custava 1 a 3 segundos; só refaz o que mudou em shaders.hlsl e em transicoes.
 function Placa {
   $pasta = "$raiz\placa"; $sha = [Security.Cryptography.SHA256]::Create(); New-Item -ItemType Directory -Force $pasta | Out-Null; $fila = @()
-  $desenho = [IO.File]::ReadAllText("$raiz\src\shaders.hlsl"); foreach ($e in 'VS','Copy','Blur','Main','MainX') { $fila += ,@($e, $e, $(if ($e -eq 'VS') { 'vs_4_0' } else { 'ps_4_0' }), $desenho) }
+  $desenho = [IO.File]::ReadAllText("$raiz\src\shaders.hlsl"); foreach ($e in 'VS','Copy','Blur','Main','MainX','Menor','Mover','Alisar','Meio','Mistura') { $fila += ,@($e, $e, $(if ($e -eq 'VS') { 'vs_4_0' } else { 'ps_4_0' }), $desenho) }
   $base = [IO.File]::ReadAllText("$raiz\src\transicoes\_base.hlsl"); foreach ($t in Get-ChildItem "$raiz\src\transicoes\*.hlsl") { if ($t.BaseName -ne '_base') { $fila += ,@("T_$($t.BaseName)", 'T', 'ps_4_0', ($base + [IO.File]::ReadAllText($t.FullName))) } }
   foreach ($f in $fila) {
     $texto = [Text.Encoding]::UTF8.GetBytes($f[3]); $marca = [BitConverter]::ToString($sha.ComputeHash($texto)); $bin = "$pasta\$($f[0]).bin"; $sinal = "$pasta\$($f[0]).marca"; if ((Test-Path $bin) -and (Test-Path $sinal) -and [IO.File]::ReadAllText($sinal) -eq $marca) { continue }

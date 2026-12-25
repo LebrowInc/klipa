@@ -21,6 +21,29 @@ namespace Klipa
             one(folder, ""); foreach (string d in Directory.GetDirectories(folder)) { string g = System.IO.Path.GetFileName(d); if (g != "Vozes" && !g.StartsWith(".")) one(d, g); } return r.OrderByDescending(x => x.When).ToList();
         }
         public static bool Trash(string path) { FILEOP o = new FILEOP { F = 3, From = path + "\0\0", Flags = 0x40 | 0x10 | 0x4 | 0x400 | 0x4000 /* sem lixeira naquele disco, o Windows pergunta antes */ }; return SHFileOperation(ref o) == 0 && !File.Exists(path); }
+        // ---------- limite de espaço ----------
+        static readonly System.Text.RegularExpressions.Regex auto = new System.Text.RegularExpressions.Regex(@"^(Clipe|Gravação) \d{4}-\d\d-\d\d \d\d-\d\d-\d\d( \(\d+\))?$");
+        /// <summary>Os clipes mais antigos que passam do limite, do mais velho para o mais novo. Só entra na conta o que tem o nome que o Recorder deu:
+        /// clipe renomeado, corte, clipe usado num projeto do Editor e o mais novo de todos nunca saem.</summary>
+        public static List<ClipFile> Over(string folder, double limitGB)
+        {
+            var r = new List<ClipFile>(); if (limitGB <= 0) return r; List<ClipFile> l = Scan(folder).Where(c => auto.IsMatch(c.Name)).OrderBy(c => c.When).ToList(); double sum = l.Sum(c => (double)c.Size), max = limitGB * 1024 * 1024 * 1024; if (sum <= max || l.Count < 2) return r; string used = InProjects(); for (int i = 0; i < l.Count - 1 && sum > max; i++) { if (used.Contains(System.Text.RegularExpressions.Regex.Match(l[i].Name, @"\d.*$").Value)) continue; r.Add(l[i]); sum -= l[i].Size; } return r;
+        }
+        /// <summary>O texto dos projetos recentes do Editor, para saber que clipes eles usam. Sem conseguir ler, ninguém sai.</summary>
+        static string InProjects()
+        {
+            var b = new System.Text.StringBuilder(); var files = new List<string> { System.IO.Path.Combine(Log.Dir, "recuperacao.klipa") }; string set = System.IO.Path.Combine(Log.Dir, "ajustes.json"); if (File.Exists(set)) files.AddRange(new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(set, System.Text.Encoding.UTF8)).Recent ?? new List<string>()); foreach (string f in files) if (File.Exists(f) && new FileInfo(f).Length < 64 << 20) b.Append(File.ReadAllText(f, System.Text.Encoding.UTF8)); return b.ToString();
+        }
+        [DllImport("kernel32.dll", CharSet = CharSet.Unicode)] static extern bool GetVolumeNameForVolumeMountPoint(string mount, System.Text.StringBuilder name, int n);
+        /// <summary>O arquivo cabe mesmo na lixeira deste disco? Sem isso o Windows apagaria de vez.</summary>
+        public static bool HasBin(string path, long size)
+        {
+            try { string root = System.IO.Path.GetPathRoot(System.IO.Path.GetFullPath(path)); if (new DriveInfo(root).DriveType != DriveType.Fixed) return false; var n = new System.Text.StringBuilder(80); if (!GetVolumeNameForVolumeMountPoint(root, n, 80)) return false; string s = n.ToString(), id = s.Substring(s.IndexOf('{')).TrimEnd('\\'); using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Explorer\BitBucket\Volume\" + id)) { if (k == null) return true; if (Convert.ToInt32(k.GetValue("NukeOnDelete", 0)) != 0) return false; return size < Convert.ToInt64(k.GetValue("MaxCapacity", 1 << 20)) * 1024 * 1024; } } catch (Exception) { return false; }
+        }
+        internal static Func<string, bool> Bin = Trash; /* os testes trocam, para não encher a lixeira de ninguém */
+        /// <summary>Manda para a lixeira o que passou do limite. Devolve quantos foram.</summary>
+        public static int Trim(string folder, double limitGB) { int n = 0; try { foreach (ClipFile c in Over(folder, limitGB)) if (HasBin(c.Path, c.Size) && Bin(c.Path)) n++; if (n > 0) Log.Write("limite de espaço: " + n + " na lixeira"); } catch (Exception e) { Log.Write("limite de espaço", e); } return n; }
+
         public static string Rename(string path, string name)
         {
             name = string.Concat(name.Split(System.IO.Path.GetInvalidFileNameChars())).Trim().TrimEnd('.'); if (name == "" || name == System.IO.Path.GetFileNameWithoutExtension(path)) return path; string to = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(path), name + ".mp4"); if (File.Exists(to)) throw new IOException("Já existe um clipe com esse nome."); File.Move(path, to); return to;
@@ -44,7 +67,7 @@ namespace Klipa
             try
             {
                 Com.Check(Native.MFCreateSourceReaderFromURL(path, IntPtr.Zero, out r), "Abrir o clipe"); IntPtr a = MF.Attributes(); MF.Set(a, G.NoThrottle, 1u); int hr = Native.MFCreateSinkWriterFromURL(tmp, IntPtr.Zero, a, out w); Com.Release(ref a); Com.Check(hr, "Criar o corte");
-                Dictionary<uint, int> map = new Dictionary<uint, int>(); uint video = 99; bool hevc = false; for (int s = 0; s < 8; s++) { IntPtr t; if (Com.Call(r, 5, Com.N(s), null, &t) < 0) break; try { Guid major = MF.GuidOf(t, G.MajorType); bool v = major == G.Video; if (!v && major != G.Audio) continue; Com.Call(r, 4, Com.N(s), Com.N(1)); Com.Check(Com.Call(r, 7, Com.N(s), null, (void*)t), "Tipo"); int id; Com.Check(Com.Call(w, 3, (void*)t, &id), "Trilha"); Com.Check(Com.Call(w, 4, Com.N(id), (void*)t, null), "Trilha"); map[(uint)s] = id; if (v) { video = (uint)s; hevc = MF.GuidOf(t, G.Subtype) != G.H264; } } finally { Com.Release(ref t); } }
+                Dictionary<uint, int> map = new Dictionary<uint, int>(); uint video = 99; bool hevc = false; List<int> sounds = MediaFile.SoundStreams(r, path); foreach (int s in Enumerable.Range(0, 64).Where(x => !sounds.Contains(x)).Concat(sounds)) { IntPtr t; if (Com.Call(r, 5, Com.N(s), null, &t) < 0) continue; try { Guid major = MF.GuidOf(t, G.MajorType); bool v = major == G.Video; if (!v && major != G.Audio) continue; Com.Call(r, 4, Com.N(s), Com.N(1)); Com.Check(Com.Call(r, 7, Com.N(s), null, (void*)t), "Tipo"); int id; Com.Check(Com.Call(w, 3, (void*)t, &id), "Trilha"); Com.Check(Com.Call(w, 4, Com.N(id), (void*)t, null), "Trilha"); map[(uint)s] = id; if (v) { video = (uint)s; hevc = MF.GuidOf(t, G.Subtype) != G.H264; } } finally { Com.Release(ref t); } }
                 if (video == 99) throw new Exception("Este arquivo não tem vídeo."); Com.Check(Com.Call(w, 5), "Começar"); PropVariant p = new PropVariant(); p.vt = 20; p.i64 = (long)(from * 1e7); Guid z = Guid.Empty; Com.Call(r, 8, &z, &p); long origin = -1, end = (long)(to * 1e7); HashSet<uint> over = new HashSet<uint>();
                 while (over.Count < map.Count)
                 {
@@ -57,7 +80,7 @@ namespace Klipa
                 if (origin < 0) throw new Exception("Não achei imagem nesse pedaço."); Com.Check(Com.Call(w, 11), "Fechar o corte"); ok = true;
             }
             finally { while (early.Count > 0) { IntPtr q = early.Dequeue().Value; Com.Release(ref q); } Com.Release(ref w); Com.Release(ref r); if (!ok) try { File.Delete(tmp); } catch (IOException) { } }
-            File.Move(tmp, fin); return fin;
+            string[] names = Trilhas.Names(path); if (names.Length > 1) try { Trilhas.Mark(tmp, names.Skip(1).ToArray()); } catch (Exception e) { Log.Write("nomear faixas", e); } File.Move(tmp, fin); return fin;
         }
         static void Put(IntPtr w, int id, IntPtr s, long t, bool key) { Com.Call(s, 36, (void*)t); MF.Delete(s, G.DecodeTime); if (key) MF.Set(s, G.CleanPoint, 1u); Com.Check(Com.Call(w, 6, Com.N(id), (void*)s), "Copiar"); }
     }

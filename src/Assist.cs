@@ -140,8 +140,8 @@ namespace Klipa
                     using (Gpu g = new Gpu(IntPtr.Zero, Hardware)) using (VideoReader r = new VideoReader(m.Path, g, Hardware, 540))
                     using (Encoder e = new Encoder(tmp, new Encoder.Options { Video = G.H264, W = w, H = h, Fps = fps, Bitrate = 6000000, Gop = 15, Hardware = Hardware && MF.HardwareEncoder(G.H264) != null }, g))
                     {
-                        long total = (long)(m.Dur * n / d); float[] c = new float[96]; c[0] = 2; c[3] = -2; c[10] = c[11] = 1; c[14] = 1;
-                        for (long i = 0; i < total; i++) { double t = (double)i * d / n; Tex s = r.Frame(t, null); if (s == null) break; c[12] = r.Rot; c[30] = s.W; c[31] = s.H; c[51] = (float)w / h; c[56] = w; c[57] = h; Tex o = e.NextTarget(); g.Target(o); g.Draw("Main", c, s, null, Blend.None); e.Submit((long)(t * 1e7)); if (e.PoolSize > 12) Thread.Sleep(4); if (i % 30 == 0) { lock (ready) busy[m.Path] = (float)i / total; Raise(m.Path); } }
+                        e.Patient = true; long total = (long)(m.Dur * n / d); float[] c = new float[96]; c[0] = 2; c[3] = -2; c[10] = c[11] = 1; c[14] = 1;
+                        for (long i = 0; i < total; i++) { double t = (double)i * d / n; Tex s = r.Frame(t, null); if (s == null) break; c[12] = r.Rot; c[30] = s.W; c[31] = s.H; c[51] = (float)w / h; c[56] = w; c[57] = h; Tex o = e.NextTarget(); g.Target(o); g.Draw("Main", c, s, null, Blend.None); e.Submit((long)(t * 1e7)); if (i % 30 == 0) { lock (ready) busy[m.Path] = (float)i / total; Raise(m.Path); } }
                         e.Finish();
                     }
                     if (File.Exists(outp)) File.Delete(outp); File.Move(tmp, outp); lock (ready) ready[m.Path] = outp;

@@ -20,7 +20,7 @@ using IOPath = System.IO.Path;
 [assembly: System.Reflection.AssemblyTitle("Klipa Recorder")]
 [assembly: System.Reflection.AssemblyProduct("Klipa")]
 [assembly: System.Reflection.AssemblyDescription("Guarda os últimos minutos do seu jogo")]
-[assembly: System.Reflection.AssemblyVersion("0.8.0.0")]
+[assembly: System.Reflection.AssemblyVersion("0.9.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
 namespace Klipa

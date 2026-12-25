@@ -10,7 +10,7 @@ namespace Klipa
         public string Group, Name; readonly Action<Clip> set;
         TextModel(string group, string name, Action<Clip> how) { Group = group; Name = name; set = how; }
         /// <param name="moving">Cada texto existe dos dois jeitos: com entrada e saída, ou parado. O que não tem movimento próprio entra e sai num fade curto.</param>
-        public Clip Make(bool moving) { Clip c = new Clip { Kind = MediaKind.Text, Dur = 4, Name = "Texto", AnimInDur = 0.4, AnimOutDur = 0.3 }; set(c); if (!moving) c.AnimIn = c.AnimOut = c.AnimLoop = 0; else if (c.AnimIn == 0) { c.AnimIn = c.AnimOut = Fade; c.AnimInDur = 0.3; } return c; }
+        public Clip Make(bool moving) { Clip c = new Clip { Kind = MediaKind.Text, Dur = 4, Name = "Texto", AnimInDur = 0.4, AnimOutDur = 0.3, Wrap = 0.9 }; set(c); if (!moving) c.AnimIn = c.AnimOut = c.AnimLoop = 0; else if (c.AnimIn == 0) { c.AnimIn = c.AnimOut = Fade; c.AnimInDur = 0.3; } return c; }
 
         // movimentos de entrada, com os números de Catalog.Anims
         const int Fade = 1, Left = 2, Up = 5, Near = 6, Far = 7, Curtain = 9, Blur = 10, Flash = 11, Bounce = 12, Type = 13, Flip = 14;

@@ -129,8 +129,8 @@ namespace Klipa
         {
             saving = true; string pic = Peek(); ThreadPool.QueueUserWorkItem(delegate
             {
-                string f = null, err = null; try { f = job(); if (f == null) err = "nada foi gravado"; } catch (Exception e) { Log.Write("salvar clipe", e); err = e.Message; }
-                ui.Post(delegate { saving = false; if (err == null) { last = f; serial++; Say(new Sticker.Card { Title = title, Sub = detail, Pic = pic }, 3600); if (S.ClipSound && !test) Clack(); } else { error = err; Say(new Sticker.Card { Title = "Não deu para salvar", Sub = err }, 5000); } if (leaving) Exit(); else Sync(); }, null);
+                string f = null, err = null; try { f = job(); if (f == null) err = "nada foi gravado"; } catch (Exception e) { Log.Write("salvar clipe", e); err = e.Message; } string all = S.ClipFolder; double most = S.ClipLimit;
+                ui.Post(delegate { saving = false; if (err == null) { last = f; serial++; Say(new Sticker.Card { Title = title, Sub = detail, Pic = pic }, 3600); if (S.ClipSound && !test) Clack(); } else { error = err; Say(new Sticker.Card { Title = "Não deu para salvar", Sub = err }, 5000); } if (leaving) Exit(); else Sync(); }, null); if (err == null && most > 0) Clips.Trim(all, most);
             });
         }
         void Clack() { try { if (clack == null) { clack = new System.Media.SoundPlayer(new MemoryStream(Sticker.Clack())); clack.Load(); } clack.Play(); } catch (Exception e) { Log.Write("som", e); } }
@@ -168,7 +168,7 @@ namespace Klipa
         void Recheck() { if (game != null && Games.Judge(game.Exe, S) == 0) { game = null; graceEnd = DateTime.MinValue; } Tick(); }
         void Adjust(Settings n)
         {
-            string a = Sign(S); n.MyGames = S.MyGames; n.NotGames = S.NotGames; n.Replay = S.Replay; S = n; S.Save(); if (!paused) Keys_(); if (R != null) R.Tune(S.ReplayMin, S.SysGain, S.MicGain); if (Sign(S) != a && R != null && R.ManualFrom < 0 && !saving) Drop(); Sync();
+            string a = Sign(S); n.MyGames = S.MyGames; n.NotGames = S.NotGames; n.Replay = S.Replay; S = n; S.Save(); if (!paused) Keys_(); if (R != null) R.Tune(S.ReplayMin, S.SysGain, S.MicGain, S.SplitSound); if (Sign(S) != a && R != null && R.ManualFrom < 0 && !saving) Drop(); Sync();
         }
         /// <summary>Só o que obriga a recomeçar a gravação.</summary>
         static string Sign(Settings s) { return string.Join("|", s.RecFps, s.RecHeight, s.RecQuality, s.RecH264, s.SysId, s.Cursor, s.SysAudio, s.Mic, s.MicId, s.Adapter, s.Output); }

@@ -17,13 +17,15 @@ namespace Klipa
     public static class TextRender
     {
         static Color C(string s, double a) { Color c; try { c = (Color)ColorConverter.ConvertFromString(s); } catch (Exception) { c = Colors.White; } c.A = (byte)(c.A * Math.Max(0, Math.Min(1, a))); return c; }
-        static FormattedText Format(Clip c, double px)
+        /// <param name="em">largura que a caixa pode ter, em corpos da letra; 0 = sem limite, só quebra onde a pessoa quebrou</param>
+        static FormattedText Format(Clip c, double px, double em)
         {
             FormattedText f = new FormattedText(c.Text.Length == 0 ? " " : c.Text, CultureInfo.GetCultureInfo("pt-BR"), FlowDirection.LeftToRight,
                 Letra.Tipo(Letra.De(c.Font), c.Italic ? FontStyles.Italic : FontStyles.Normal, c.Bold ? FontWeights.Bold : FontWeights.Normal), px, Brushes.White, 1.0);
             f.LineHeight = Math.Max(1, px * Math.Max(0.5, c.LineGap) * 1.2);
             f.TextAlignment = c.Align == 0 ? TextAlignment.Left : c.Align == 2 ? TextAlignment.Right : TextAlignment.Center;
-            f.MaxTextWidth = Math.Max(1, Math.Min(30000, f.WidthIncludingTrailingWhitespace + 2));
+            double all = f.WidthIncludingTrailingWhitespace, most = em > 0 ? Math.Max(px, em * px - 2 * Pad(c, px)) : 30000; if (all > most) { f.MaxTextWidth = most; all = Math.Min(most, f.Width); }
+            f.MaxTextWidth = Math.Max(1, Math.Min(30000, all + 2));
             return f;
         }
         /// <summary>Quantas letras já apareceram, nas animações de digitar e apagar; -1 = todas.</summary>
@@ -34,11 +36,11 @@ namespace Klipa
             return k >= 1 ? -1 : (int)Math.Floor(Math.Max(0, k) * (len + 0.999));
         }
         static double Pad(Clip c, double px) { return px * 0.35 + c.StrokeW * px * 0.12; }
-        public static Size Measure(Clip c, double px) { FormattedText f = Format(c, px); double p = Pad(c, px); return new Size(Math.Ceiling(f.MaxTextWidth + p * 2), Math.Ceiling(f.Height + p * 2)); }
+        public static Size Measure(Clip c, double px, double em = 0) { FormattedText f = Format(c, px, em); double p = Pad(c, px); return new Size(Math.Ceiling(f.MaxTextWidth + p * 2), Math.Ceiling(f.Height + p * 2)); }
         public static BitmapSource Render(Clip c, double px) { return Render(c, px, -1); }
-        public static BitmapSource Render(Clip c, double px, int letters)
+        public static BitmapSource Render(Clip c, double px, int letters, double em = 0)
         {
-            FormattedText f = Format(c, px); double p = Pad(c, px); Size s = Measure(c, px);
+            FormattedText f = Format(c, px, em); double p = Pad(c, px); Size s = Measure(c, px, em);
             int w = (int)Math.Min(8192, s.Width), h = (int)Math.Min(8192, s.Height);
             DrawingVisual v = new DrawingVisual();
             using (DrawingContext d = v.RenderOpen())
@@ -75,10 +77,12 @@ namespace Klipa
 
         // ---------- geometria, usada também pelas alças na tela ----------
         public static double TextPx(Project p, Clip c) { return Math.Max(4, c.Size * Math.Min(p.W, p.H) / 1080.0); }
+        /// <summary>Até onde vai a linha de um texto antes de quebrar sozinha, em corpos da letra.</summary>
+        public static double TextRoom(Project p, Clip c) { return c.Wrap <= 0 || p == null ? 0 : c.Wrap * p.W / TextPx(p, c); }
         public static Geom GeomOf(Project p, Clip c, double t)
         {
             Geom g = new Geom(); double w, h;
-            if (c.Kind == MediaKind.Text) { Size s = TextRender.Measure(c, TextPx(p, c)); w = s.Width; h = s.Height; }
+            if (c.Kind == MediaKind.Text) { Size s = TextRender.Measure(c, TextPx(p, c), TextRoom(p, c)); w = s.Width; h = s.Height; }
             else if (c.IsFx) { w = p.W; h = p.H; }
             else
             {
@@ -152,14 +156,14 @@ namespace Klipa
             if (c.Kind == MediaKind.Text)
             {
                 px = TextPx(p, c) * scale * Math.Min(3, Math.Max(0.25, c.Keyed("Scale") ? c.Keys["Scale"].Max(k => k.V) : c.Scale)); px = Math.Min(700, Math.Max(4, px));
-                key = c.Text + "|" + c.Font + "|" + px.ToString("0.0") + c.Fill + c.Stroke + c.Box + c.StrokeW + "|" + c.Shadow + "|" + c.BoxAlpha + "|" + c.LineGap + c.Bold + c.Italic + c.Align + "|" + letters;
+                key = c.Text + "|" + c.Font + "|" + px.ToString("0.0") + c.Fill + c.Stroke + c.Box + c.StrokeW + "|" + c.Shadow + "|" + c.BoxAlpha + "|" + c.LineGap + c.Bold + c.Italic + c.Align + "|" + letters + "|" + TextRoom(p, c).ToString("0.000");
             }
             Still s;
             if (stills.TryGetValue(c.Id, out s) && s.Key == key) { s.Use = Environment.TickCount; return s.Tex; }
             int when; if (bad.TryGetValue(key, out when) && Environment.TickCount - when < 5000) return null;
             try
             {
-                BitmapSource b = c.Kind == MediaKind.Text ? TextRender.Render(c, px, letters) : c.Path.StartsWith("klipa:") ? Own[c.Path] : MediaFile.LoadImage(c.Path, 8192);
+                BitmapSource b = c.Kind == MediaKind.Text ? TextRender.Render(c, px, letters, TextRoom(p, c)) : c.Path.StartsWith("klipa:") ? Own[c.Path] : MediaFile.LoadImage(c.Path, 8192);
                 int w = b.PixelWidth, h = b.PixelHeight; byte[] d = new byte[w * h * 4]; b.CopyPixels(d, w * 4, 0);
                 Tex t = Gpu.Create(w, h, Gpu.BGRA, false, false);
                 unsafe { fixed (byte* q = d) Gpu.Upload(t, (IntPtr)q, w * 4); }
@@ -169,6 +173,40 @@ namespace Klipa
                 return t;
             }
             catch (Exception e) { LastError = c.Name + ": " + e.Message; Log.Write("imagem ou texto", e); bad[key] = Environment.TickCount; return null; }
+        }
+
+        // ---------- GIF que se mexe ----------
+        sealed class Moving { public Gif G; public Tex Tex; public int Shown = -1, Use; public string Path; } readonly Dictionary<string, Moving> gifs = new Dictionary<string, Moving>();
+        Tex GifTex(Clip c, double t)
+        {
+            if (c.Kind != MediaKind.Image || !c.Path.EndsWith(".gif", StringComparison.OrdinalIgnoreCase)) return null; Moving m; if (!gifs.TryGetValue(c.Id, out m) || m.Path != c.Path)
+            {
+                if (m != null && m.Tex != null) m.Tex.Dispose(); gifs[c.Id] = m = new Moving { Path = c.Path, G = Gif.Open(c.Path) }; if (gifs.Count > 12) { string old = gifs.Where(k => k.Value != m).OrderBy(k => k.Value.Use).First().Key; if (gifs[old].Tex != null) gifs[old].Tex.Dispose(); gifs.Remove(old); }
+            }
+            m.Use = Environment.TickCount; if (m.G == null) return null; int i = m.G.At(Math.Max(0, c.SrcTime(t))); if (i == m.Shown) return m.Tex;
+            try { uint[] b = m.G.Frame(i); Gpu.Ensure(ref m.Tex, m.G.W, m.G.H, Gpu.BGRA, false); unsafe { fixed (uint* q = b) Gpu.Upload(m.Tex, (IntPtr)q, m.G.W * 4); } m.Shown = i; return m.Tex; } catch (Exception e) { Log.Write("GIF", e); m.G = null; return null; }
+        }
+
+        // ---------- câmera lenta lisa ----------
+        readonly Tex[] sa = new Tex[6], sb = new Tex[6], sm = new Tex[6], sf = new Tex[6]; string pair; sealed class Mid { public Tex Tex; public int Use; } readonly Dictionary<string, Mid> mids = new Dictionary<string, Mid>();
+        /// <summary>Em câmera lenta, desenha o quadro que a câmera não gravou: segue o que se moveu entre os dois vizinhos.</summary>
+        Tex Between(Clip c, VideoReader r, Tex now, double st, double t)
+        {
+            if (now == null || !c.Smooth || c.Frozen || c.SpeedAt(t) > 0.95) return now; double part; Tex to = r.Ahead(st, out part); if (to == null || part < 0.03) return now; if (part > 0.97) return to;
+            Mid o; if (!mids.TryGetValue(c.Id, out o)) mids[c.Id] = o = new Mid(); o.Use = Environment.TickCount; if (mids.Count > 6) { string old = mids.Where(k => k.Value != o).OrderBy(k => k.Value.Use).First().Key; mids[old].Tex.Dispose(); mids.Remove(old); }
+            Gpu.Ensure(ref o.Tex, now.W, now.H, Gpu.BGRA, true); float[] f = new float[16]; f[0] = 2; f[3] = -2; f[10] = (float)part; if (!Gpu.Hardware) { Gpu.Target(o.Tex); Gpu.Draw("Mistura", f, now, to, Blend.None); return o.Tex; }
+            string key = c.Id + "|" + r.Path + "|" + r.CurTime.ToString("R") + "|" + now.W; double k0 = Math.Min(1, 640.0 / Math.Max(now.W, now.H)); int top = 0; Tex[] a = { now, to };
+            for (int i = 0; i < sa.Length; i++)
+            {
+                int w = Math.Max(8, (int)(now.W * k0) >> i), h = Math.Max(8, (int)(now.H * k0) >> i); if (i > 0 && Math.Max(w, h) < 24) break; top = i; if (sa[i] != null && (sa[i].W != w || sa[i].H != h)) pair = null; Gpu.Ensure(ref sa[i], w, h, Gpu.BGRA, true); Gpu.Ensure(ref sb[i], w, h, Gpu.BGRA, true); Gpu.Ensure(ref sm[i], w, h, 10, true); if (pair == key) continue;
+                for (int s = 0; s < 2; s++) { Tex from = i == 0 ? a[s] : s == 0 ? sa[i - 1] : sb[i - 1]; f[8] = 0.25f / w; f[9] = 0.25f / h; Gpu.Target(s == 0 ? sa[i] : sb[i]); Gpu.Draw("Menor", f, from, null, Blend.None); }
+            }
+            pair = key; for (int i = top; i >= 0; i--)
+            {
+                f[8] = 1f / sm[i].W; f[9] = 1f / sm[i].H; Gpu.Ensure(ref sf[i], sm[i].W, sm[i].H, 10, true); for (int k = 0; k < (i == 0 ? 3 : 1); k++) // na maior, mais duas voltas em frações de ponto
+                { Tex from = k > 0 ? sm[i] : i == top ? null : sm[i + 1]; f[11] = from == null ? 0 : 1; f[12] = from == null ? 3 : 1; f[13] = k == 0 ? 1 : k == 1 ? 0.5f : 0.25f; Gpu.Target(sf[i]); Gpu.Draw("Mover", f, sa[i], sb[i], Blend.None, from); Gpu.Target(sm[i]); Gpu.Draw("Alisar", f, sf[i], null, Blend.None); }
+            }
+            f[14] = 1f / now.W; f[15] = 1f / now.H; Gpu.Target(o.Tex); Gpu.Draw("Meio", f, now, to, Blend.None, sm[0]); return o.Tex;
         }
 
         // ---------- desenho ----------
@@ -299,9 +337,9 @@ namespace Klipa
 
         Tex Source(Project p, Clip c, double t, double k, Func<bool> abort)
         {
-            if (c.Kind != MediaKind.Video) return StillTex(c, t, k, p);
+            if (c.Kind != MediaKind.Video) return GifTex(c, t) ?? StillTex(c, t, k, p);
             double st = c.SrcNear(t); VideoReader r = Reader(c, st); if (r == null) return null;
-            try { c.Rot = r.Rot; return r.Frame(st, abort); }
+            try { c.Rot = r.Rot; return Between(c, r, r.Frame(st, abort), st, t); }
             catch (Exception e)
             {
                 Log.Write("decodificar; tentando sem a placa", e); lock (readers) { r.Dispose(); readers.Remove(c.Id); }
@@ -373,7 +411,7 @@ namespace Klipa
         public void Dispose()
         {
             lock (readers) disposed = true;
-            DropReaders(); foreach (Still s in stills.Values) s.Tex.Dispose(); stills.Clear();
+            DropReaders(); foreach (Still s in stills.Values) s.Tex.Dispose(); stills.Clear(); foreach (Moving m in gifs.Values) if (m.Tex != null) m.Tex.Dispose(); gifs.Clear(); foreach (Mid m in mids.Values) if (m.Tex != null) m.Tex.Dispose(); mids.Clear(); foreach (Tex[] l in new[] { sa, sb, sm, sf }) foreach (Tex x in l) if (x != null) x.Dispose();
             if (blurA != null) blurA.Dispose(); if (blurB != null) blurB.Dispose(); if (under != null) under.Dispose(); if (sideA != null) sideA.Dispose(); if (sideB != null) sideB.Dispose(); foreach (Tex x in new[] { swA, swB, swO }) if (x != null) x.Dispose(); foreach (Lut l in luts.Values) if (l != null) l.Tex.Dispose(); luts.Clear(); if (mini != null) mini.Dispose(); if (Canvas != null) Canvas.Dispose();
         }
     }

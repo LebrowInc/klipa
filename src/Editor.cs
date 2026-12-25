@@ -108,7 +108,7 @@ namespace Klipa
             var r = new List<MediaItem>(); var files = new List<string>(); foreach (string p in paths) { if (Directory.Exists(p)) files.AddRange(Directory.GetFiles(p).Where(MediaFile.Known).OrderBy(x => x, StringComparer.CurrentCultureIgnoreCase)); else files.Add(p); }
             foreach (string f in files) try { if (f.EndsWith(".cube", StringComparison.OrdinalIgnoreCase)) { string to = CubeFile.Import(f); if (FilterAdded != null) FilterAdded("lut:" + to); Say("Filtro guardado: " + Path.GetFileNameWithoutExtension(to), false); continue; } Known(f); r.Add(Import(f)); } catch (Exception e) { Log.Write("importar " + Path.GetExtension(f), e); Say(Path.GetFileName(f) + ": " + e.Message, true); } return r;
         }
-        public static Clip FromMedia(MediaItem m) { return new Clip { Kind = m.Kind, Path = m.Path, Name = m.Name, Dur = m.Kind == MediaKind.Image ? 4 : Math.Max(0.04, m.Dur), SrcDur = m.Kind == MediaKind.Image ? 0 : m.Dur, SrcW = m.W, SrcH = m.H, Rot = m.Rot, HasAudio = m.HasAudio }; }
+        public static Clip FromMedia(MediaItem m) { return new Clip { Kind = m.Kind, Path = m.Path, Name = m.Name, Dur = m.Kind != MediaKind.Image ? Math.Max(0.04, m.Dur) : m.Dur > 0 ? m.Dur * Math.Max(1, Math.Ceiling(3 / m.Dur)) /* GIF curto entra repetido, sempre em voltas inteiras */ : 4, SrcDur = m.Kind == MediaKind.Image ? 0 : m.Dur, SrcW = m.W, SrcH = m.H, Rot = m.Rot, HasAudio = m.HasAudio }; }
         void Adapt(MediaItem m) { if (P.AutoSize && m.Kind == MediaKind.Video && !P.All.Any(c => c.Kind == MediaKind.Video)) { P.AutoSize = false; int a = m.W, b = m.H; double k = Math.Min(1, 3840.0 / Math.Max(a, b)); P.W = (int)(a * k / 2) * 2; P.H = (int)(b * k / 2) * 2; if (m.Fps > 1) P.Fps = m.Fps > 50 ? 60 : m.Fps > 27 ? 30 : m.Fps > 24.5 ? 25 : 24; } }
         /// <summary>Coloca mídias na linha do tempo a partir de t; "track" nulo = faixa principal ou a primeira de som.</summary>
         public void AddMedia(IEnumerable<MediaItem> items, double t, Track track, bool above)
@@ -156,8 +156,32 @@ namespace Klipa
         public void Duplicate() { List<Clip> s = Selected; if (s.Count > 0) PasteAt(s, s.Max(c => c.End)); }
         public void Detach()
         {
-            Clip c = One; if (c == null || c.Kind != MediaKind.Video || !c.HasAudio || c.Mute) return; Edit(delegate { Clip a = c.Clone(true); a.Kind = MediaKind.Audio; a.Name = c.Name + " (som)"; a.Keys = new Dictionary<string, List<KeyPoint>>(); if (c.Keyed("Volume")) a.Keys["Volume"] = c.Keys["Volume"].Select(k => new KeyPoint { T = k.T, V = k.V }).ToList(); c.Mute = true; P.Place(a, true); }); Say("Som separado.", false);
+            Clip c = One; if (c == null || c.Kind != MediaKind.Video || !c.HasAudio || c.Mute) return; string[] many = c.RevOf != null ? new string[0] : Trilhas.Names(c.Path); bool two = many.Length > 1 && Trilhas.Split(c.Path); int from = two ? 1 : 0, to = many.Length > 1 ? many.Length : 1; Edit(delegate { for (int i = from; i < to; i++) { Clip a = c.Clone(true); a.Kind = MediaKind.Audio; a.AudioTrack = i; a.Name = two ? many[i] : c.Name + (to > 1 ? " (som " + (i + 1) + ")" : " (som)"); a.Keys = new Dictionary<string, List<KeyPoint>>(); if (c.Keyed("Volume")) a.Keys["Volume"] = c.Keys["Volume"].Select(k => new KeyPoint { T = k.T, V = k.V }).ToList(); P.Place(a, true); } c.Mute = true; }); Say(two ? "Jogo e voz separados." : "Som separado.", false);
         }
+        /// <summary>Para a imagem na agulha: o vídeo é cortado ali e o quadro fica parado no meio por dois segundos.</summary>
+        public void Freeze()
+        {
+            Func<Clip, bool> can = x => (x.Kind == MediaKind.Video || x.IsGif) && !x.Frozen && time >= x.Start - 1e-6 && time < x.End && !P.TrackOf(x).Locked; Clip c = Selected.FirstOrDefault(can) ?? P.Main.Clips.FirstOrDefault(can) ?? P.All.FirstOrDefault(can); if (c == null) { Say("Ponha a agulha em cima de um vídeo.", false); return; } string id = null; double at = Snapped(time);
+            Edit(delegate
+            {
+                Track tr = P.TrackOf(c); Clip f = c.Clone(true); id = f.Id; var v = c.Keys.Keys.ToDictionary(k => k, k => c.Val(k, at)); f.Keys.Clear(); foreach (var k in v) f.SetVal(k.Key, k.Value, 0); f.In = Math.Max(0, Math.Min(c.SrcTime(at), c.SrcTime(c.End) - 1 / P.Fps)); f.Frozen = true; f.HasAudio = false; f.Speed = 1; f.Ramp = 0; f.RampA = 0; f.RampB = 1; f.Stab = 0; f.Dur = 2; f.AnimIn = f.AnimOut = 0; f.FadeIn = f.FadeOut = 0; f.Cut = null;
+                Clip r = P.Split(c, at); bool first = r == null && at - c.Start < c.Dur / 2; if (r == null) at = first ? c.Start : c.End; f.Start = first ? at - 1e-4 : at; if (!first && r == null) f.Start = at - 1e-4;
+                if (tr.Main && P.Magnet) { if (r != null) r.Start += 1e-4; } else foreach (Clip x in tr.Clips) if (x.Start >= at - 1e-3) x.Start += f.Dur; tr.Clips.Add(f);
+            }); Select(id, false);
+        }
+        /// <summary>Faz o clipe tocar de trás para a frente, ou desfaz. Virar leva um tempo; o clipe só troca quando o arquivo está pronto.</summary>
+        public void Reverse(Clip c, bool on)
+        {
+            if (!on) { string w; if (turning.TryGetValue(c.Id, out w)) { Reverso.Cancel(w); turning.Remove(c.Id); } if (c.RevOf == null) return; MediaItem m = P.Media.FirstOrDefault(x => x.Path == c.RevOf); try { if (m == null) m = MediaFile.Probe(c.RevOf); } catch (Exception e) { Say("O original não foi encontrado: " + e.Message, true); return; } Edit(delegate { Reverso.Undo(c, m); }); return; }
+            if (c.RevOf != null || turning.ContainsKey(c.Id) || c.Kind != MediaKind.Video && c.Kind != MediaKind.Audio || c.Frozen) return; double a, b; Reverso.Range(c, c.SrcDur, out a, out b); string id = c.Id, from = c.Path; bool sound = c.Kind == MediaKind.Audio; int track = c.AudioTrack; string to = Reverso.Name(from, a, b, sound, track); turning[id] = to; var ui = System.Windows.Threading.Dispatcher.CurrentDispatcher;
+            Reverso.Make(from, a, b, sound, e => ui.BeginInvoke(new Action(delegate
+            {
+                string mine; if (!turning.TryGetValue(id, out mine) || mine != to) return; turning.Remove(id); Clip k = P.All.FirstOrDefault(x => x.Id == id); if (e == "cancelado") return; if (e != null) { Say("Não foi possível virar: " + e, true); if (Changed != null) Changed(); return; }
+                if (k == null || k.Path != from || k.RevOf != null) return; if (k.In < a - 0.01 || k.SrcTime(k.End) > b + 0.05) { Reverse(k, true); return; } Edit(delegate { Reverso.Apply(k, to, a, b); });
+            })), track);
+        }
+        readonly Dictionary<string, string> turning = new Dictionary<string, string>(); /// <summary>Quanto falta para virar este clipe, de 0 a 1; -1 se não está virando.</summary>
+        public float Turning(Clip c) { string f; return c != null && turning.TryGetValue(c.Id, out f) ? Math.Max(0, Reverso.Progress(f)) : -1; }
         public void Marker() { double t = Snapped(time); Edit(delegate { if (P.Markers.RemoveAll(m => Math.Abs(m - t) < 0.02) == 0) { P.Markers.Add(t); P.Markers.Sort(); } }); }
         public void Jump(int dir) { var e = new List<double> { 0, P.Duration }; foreach (Clip c in P.All) { e.Add(c.Start); e.Add(c.End); } e.AddRange(P.Markers); e.Sort(); if (dir < 0) Seek(e.LastOrDefault(x => x < time - 0.01)); else { double n = e.FirstOrDefault(x => x > time + 0.01); Seek(n > 0 ? n : P.Duration); } }
         public void PlayPause() { if (rangeEnd >= 0) { StopRange(true); Send(); return; } if (Player.Playing) { Player.Pause(); SetTime(Player.Position, false); } else { Player.Play(); } if (TimeChanged != null) TimeChanged(); }
@@ -168,12 +192,15 @@ namespace Klipa
         /// <summary>Projetos feitos quando o programa ainda se chamava Clipa também abrem.</summary>
         public static bool IsProject(string p) { return p.EndsWith(".klipa", StringComparison.OrdinalIgnoreCase) || p.EndsWith(".clipa", StringComparison.OrdinalIgnoreCase); }
         static string Recovery { get { return Path.Combine(Log.Dir, "recuperacao.klipa"); } }
+        bool fresh = true; /* o projeto acabou de ser aberto: o que estava no disco vira versão antes da primeira gravação */ void KeepOld(string path) { Versoes.Keep(path, fresh); fresh = false; }
+        /// <summary>Volta o projeto a uma versão guardada. Entra no desfazer, como qualquer mudança.</summary>
+        public bool GoBack(Versao v) { try { Project q = Project.FromJson(File.ReadAllText(v.File, Encoding.UTF8), FilePath); foreach (MediaItem m in P.Media) if (!q.Media.Any(x => string.Equals(x.Path, m.Path, StringComparison.OrdinalIgnoreCase))) q.Media.Add(m); if (FilePath != null) Versoes.Put(FilePath, P.ToJson()); Edit(delegate { P = q; }); Select(null, false); if (MediaChanged != null) MediaChanged(); if (time > P.Duration) Seek(P.Duration); return true; } catch (Exception e) { Log.Write("abrir versão", e); Say("Não foi possível abrir essa versão: " + e.Message, true); return false; } }
         void Write(string path) { string t = path + ".tmp"; File.WriteAllText(t, P.ToJson(), Encoding.UTF8); if (File.Exists(path)) { try { File.Replace(t, path, null); return; } catch (IOException) { /* pasta de rede ou pendrive que não troca de uma vez */ } File.Delete(path); } File.Move(t, path); }
         /// <summary>A pessoa escolheu este arquivo: se ele está na rede, o servidor passa a ser conhecido.</summary>
         void Known(string p) { if (Seguro.Conhecer(p)) S.Save(); }
-        public bool Save(string path) { try { Known(path); P.Name = Path.GetFileNameWithoutExtension(path); Write(path); FilePath = path; Dirty = false; Remember(path); ClearRecovery(); if (FileChanged != null) FileChanged(); return true; } catch (Exception e) { Log.Write("salvar", e); Say("Não foi possível salvar: " + e.Message, true); return false; } }
+        public bool Save(string path) { try { Known(path); P.Name = Path.GetFileNameWithoutExtension(path); if (path != FilePath) fresh = true; KeepOld(path); Write(path); FilePath = path; Dirty = false; Remember(path); ClearRecovery(); if (FileChanged != null) FileChanged(); return true; } catch (Exception e) { Log.Write("salvar", e); Say("Não foi possível salvar: " + e.Message, true); return false; } }
         void Remember(string p) { if (!S.RememberRecent) return; S.Recent.Remove(p); S.Recent.Insert(0, p); if (S.Recent.Count > 80) S.Recent.RemoveRange(80, S.Recent.Count - 80); S.Save(); }
-        public void AutoSave() { if (!S.AutoSave || !Dirty || before != null || (FilePath == null && !P.All.Any() && P.Media.Count == 0)) return; try { if (FilePath != null) { Write(FilePath); Dirty = false; if (FileChanged != null) FileChanged(); } else { Directory.CreateDirectory(Log.Dir); Write(Recovery); } } catch (Exception e) { Log.Write("salvar sozinho", e); } }
+        public void AutoSave() { if (!S.AutoSave || !Dirty || before != null || (FilePath == null && !P.All.Any() && P.Media.Count == 0)) return; try { if (FilePath != null) { KeepOld(FilePath); Write(FilePath); Dirty = false; if (FileChanged != null) FileChanged(); } else { Directory.CreateDirectory(Log.Dir); Write(Recovery); } } catch (Exception e) { Log.Write("salvar sozinho", e); } }
         public static bool HasRecovery { get { return File.Exists(Recovery); } }
         public static void ClearRecovery() { try { if (File.Exists(Recovery)) File.Delete(Recovery); } catch (IOException) { } }
         public void Recover() { Load(Project.FromJson(File.ReadAllText(Recovery, Encoding.UTF8)), null); Dirty = true; }
@@ -181,10 +208,10 @@ namespace Klipa
         public void New() { Load(Project.New(), null); }
         void Load(Project p, string path)
         {
-            Player.Pause(); P = p; FilePath = path; undo.Clear(); redo.Clear(); Sel.Clear(); Seam = null; before = null; foreach (MediaItem m in P.Media) if (S.AutoProxy && Proxy.Worth(m) && File.Exists(m.Path)) Proxy.Make(m); Notify(); Dirty = false; Seek(0); if (MediaChanged != null) MediaChanged(); if (SelectionChanged != null) SelectionChanged(); if (FileChanged != null) FileChanged();
-            int miss = P.All.Where(c => c.HasFile && !File.Exists(c.Path)).Select(c => c.Path).Distinct().Count(); if (miss > 0) Say(miss == 1 ? "1 arquivo não foi encontrado. Localize na aba Mídia." : miss + " arquivos não foram encontrados. Localize na aba Mídia.", true);
+            Player.Pause(); P = p; FilePath = path; fresh = true; undo.Clear(); redo.Clear(); Sel.Clear(); Seam = null; before = null; foreach (MediaItem m in P.Media) if (S.AutoProxy && Proxy.Worth(m) && File.Exists(m.Path)) Proxy.Make(m); turning.Clear(); var ui = System.Windows.Threading.Dispatcher.CurrentDispatcher; Reverso.Restore(P, f => ui.BeginInvoke(new Action(delegate { Previews.Forget(f); if (P == p || P.All.Any(c => c.Path == f)) Notify(); }))); Notify(); Dirty = false; Seek(0); if (MediaChanged != null) MediaChanged(); if (SelectionChanged != null) SelectionChanged(); if (FileChanged != null) FileChanged();
+            int miss = P.All.Where(c => c.HasFile && !File.Exists(c.Path) && Reverso.Progress(c.Path) < 0).Select(c => c.Path).Distinct().Count(); if (miss > 0) Say(miss == 1 ? "1 arquivo não foi encontrado. Localize na aba Mídia." : miss + " arquivos não foram encontrados. Localize na aba Mídia.", true);
         }
-        public void Relocate(string old, string now) { Known(now); MediaItem m = MediaFile.Probe(now); Edit(delegate { foreach (Clip c in P.All) if (c.Path == old) { c.Path = now; c.SrcDur = m.Kind == MediaKind.Image ? 0 : m.Dur; c.SrcW = m.W; c.SrcH = m.H; c.Rot = m.Rot; c.HasAudio = m.HasAudio; } }); int i = P.Media.FindIndex(x => x.Path == old); if (i >= 0) P.Media[i] = m; if (MediaChanged != null) MediaChanged(); }
+        public void Relocate(string old, string now) { Known(now); MediaItem m = MediaFile.Probe(now); Edit(delegate { foreach (Clip c in P.All) if (c.RevOf == old) { c.RevOf = now; Clip k = c; Reverso.Make(now, c.RevA, c.RevB, c.Kind == MediaKind.Audio, e => { }, c.AudioTrack); k.Path = Reverso.Name(now, c.RevA, c.RevB, c.Kind == MediaKind.Audio, c.AudioTrack) ?? k.Path; } else if (c.Path == old) { c.Path = now; c.SrcDur = m.Kind == MediaKind.Image ? 0 : m.Dur; c.SrcW = m.W; c.SrcH = m.H; c.Rot = m.Rot; c.HasAudio = m.HasAudio; } }); int i = P.Media.FindIndex(x => x.Path == old); if (i >= 0) P.Media[i] = m; if (MediaChanged != null) MediaChanged(); }
         public void RemoveMedia(MediaItem m) { P.Media.Remove(m); Dirty = true; if (MediaChanged != null) MediaChanged(); }
     }
 }

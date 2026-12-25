@@ -53,12 +53,12 @@ namespace Klipa
             Action<string> cb = ColorPicked; ColorPicked = null; over.Cursor = Cursors.Arrow; double u = (p.X - View.X) / View.Width, q = (p.Y - View.Y) / View.Height; if (u < 0 || q < 0 || u >= 1 || q >= 1) return; Clip c = ed.Focus; if (c == null) return; Project pr = ed.P.Clone(); Clip k = pr.Find(c.Id); k.Chroma = false; double t = ed.Time;
             ed.Player.Post(delegate (Compositor cm) { cm.Render(pr, t, 480, Math.Max(2, 480 * pr.H / pr.W / 2 * 2), null); Tex x = cm.Canvas; byte[] b = cm.Gpu.ReadBack(x); int cx = (int)(u * x.W), cy = (int)(q * x.H), n = 0; int r = 0, g = 0, bl = 0; for (int j = Math.Max(0, cy - 2); j <= Math.Min(x.H - 1, cy + 2); j++) for (int i = Math.Max(0, cx - 2); i <= Math.Min(x.W - 1, cx + 2); i++) { int o = (j * x.W + i) * 4; bl += b[o]; g += b[o + 1]; r += b[o + 2]; n++; } string s = "#" + (r / n).ToString("X2") + (g / n).ToString("X2") + (bl / n).ToString("X2"); Dispatcher.BeginInvoke(new Action(delegate { cb(s); })); }); ed.Player.SetProject(ed.P.Clone());
         }
-        public void Close() { surface.Dispose(); }
+        public void Close() { surface.Dispose(); } internal void TestEdge(double dx) { over.TestEdge(dx); }
 
         /// <summary>Alças do clipe selecionado.</summary>
         sealed class Overlay : FrameworkElement
         {
-            readonly PreviewPane v; Editor ed { get { return v.ed; } } int grab = -1; Point down; Geom g0; double x0, y0, s0, a0; bool moved, gx, gy; public Overlay(PreviewPane p) { v = p; }
+            readonly PreviewPane v; Editor ed { get { return v.ed; } } int grab = -1; Point down; Geom g0; double x0, y0, s0, a0; bool moved, gx, gy; const int LeftEdge = 6, RightEdge = 7; /* só no texto: mudam a largura da linha */ public Overlay(PreviewPane p) { v = p; }
             protected override HitTestResult HitTestCore(PointHitTestParameters p) { return v.Empty.Visibility == Visibility.Visible && v.Empty.IsVisible ? null : new PointHitTestResult(this, p.HitPoint); }
             double K { get { return v.View.Width / ed.P.W; } }
             Clip Cur { get { Clip c = ed.One; return c != null && c.Visual && !c.IsFx && ed.Time >= c.Start - 1e-6 && ed.Time < c.End ? c : null; } }
@@ -68,21 +68,29 @@ namespace Klipa
                 if (v.ColorPicked != null) { FormattedText f = new FormattedText("Clique na cor que deve sumir", System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.SemiBold, FontStretches.Normal), 14, Brushes.White, 1); d.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(200, 0, 0, 0)), null, new Rect(v.View.X + 12, v.View.Y + 12, f.Width + 20, 28), 6, 6); d.DrawText(f, new Point(v.View.X + 22, v.View.Y + 17)); }
                 Clip c = Cur; if (c == null || ed.Player.Playing || ed.P.TrackOf(c).Hidden) return; Point[] p = Corners(Compositor.GeomOf(ed.P, c, ed.Time)); Brush a = U.B("#F2F4F7"); Pen n = new Pen(a, 1.5), dark = new Pen(new SolidColorBrush(Color.FromArgb(150, 14, 24, 28)), 3.5); if (gx) d.DrawLine(new Pen(a, 1), new Point(v.View.X + v.View.Width / 2, v.View.Y), new Point(v.View.X + v.View.Width / 2, v.View.Bottom)); if (gy) d.DrawLine(new Pen(a, 1), new Point(v.View.X, v.View.Y + v.View.Height / 2), new Point(v.View.Right, v.View.Y + v.View.Height / 2));
                 Point m = new Point((p[0].X + p[1].X) / 2, (p[0].Y + p[1].Y) / 2); foreach (Pen e in new[] { dark, n }) { for (int i = 0; i < 4; i++) d.DrawLine(e, p[i], p[(i + 1) % 4]); d.DrawLine(e, m, p[4]); } for (int i = 0; i < 5; i++) d.DrawEllipse(Brushes.White, new Pen(U.B("#24282F"), 1.5), p[i], 5, 5);
+                if (c.Kind == MediaKind.Text) for (int s = 0; s < 2; s++) { Point e = Edge(p, s); d.PushTransform(new RotateTransform(Math.Atan2(p[1].Y - p[0].Y, p[1].X - p[0].X) * 180 / Math.PI, e.X, e.Y)); d.DrawRoundedRectangle(Brushes.White, new Pen(U.B("#24282F"), 1.5), new Rect(e.X - 3.5, e.Y - 9, 7, 18), 3.5, 3.5); d.Pop(); }
             }
+            internal static Point? Fake; Point At(MouseEventArgs e) { return Fake ?? e.GetPosition(this); }
+            /// <summary>Só nos testes: puxa o lado direito do texto escolhido.</summary>
+            internal void TestEdge(double dx)
+            {
+                Point a = Edge(Corners(Compositor.GeomOf(ed.P, Cur, ed.Time)), 1); Action<RoutedEvent, Point> go = (ev, q) => { Fake = q; RaiseEvent(ev == Mouse.MouseMoveEvent ? new MouseEventArgs(Mouse.PrimaryDevice, 0) { RoutedEvent = ev } : new MouseButtonEventArgs(Mouse.PrimaryDevice, 0, MouseButton.Left) { RoutedEvent = ev }); }; go(MouseLeftButtonDownEvent, a); go(Mouse.MouseMoveEvent, new Point(a.X + dx / 2, a.Y)); go(Mouse.MouseMoveEvent, new Point(a.X + dx, a.Y)); go(MouseLeftButtonUpEvent, new Point(a.X + dx, a.Y)); Fake = null;
+            }
+            static Point Edge(Point[] p, int side) { Point a = p[side], b = p[3 - side]; return new Point((a.X + b.X) / 2, (a.Y + b.Y) / 2); }
             static bool Inside(Point q, Point[] p) { bool s = true; for (int i = 0; i < 4; i++) { Vector a = p[(i + 1) % 4] - p[i], b = q - p[i]; if (a.X * b.Y - a.Y * b.X < 0) s = false; } return s; }
             protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e)
             {
-                Point q = e.GetPosition(this); Window.GetWindow(this).Focus(); if (v.ColorPicked != null) { v.Pick(q); InvalidateVisual(); return; } if (ed.Player.Playing) { ed.PlayPause(); return; } Clip c = Cur; grab = -1; if (c != null) { Point[] p = Corners(Compositor.GeomOf(ed.P, c, ed.Time)); for (int i = 0; i < 5; i++) if ((p[i] - q).Length < 11) grab = i; }
+                Point q = At(e); Window.GetWindow(this).Focus(); if (v.ColorPicked != null) { v.Pick(q); InvalidateVisual(); return; } if (ed.Player.Playing) { ed.PlayPause(); return; } Clip c = Cur; grab = -1; if (c != null) { Point[] p = Corners(Compositor.GeomOf(ed.P, c, ed.Time)); for (int i = 0; i < 5; i++) if ((p[i] - q).Length < 11) grab = i; if (grab < 0 && c.Kind == MediaKind.Text) for (int s = 0; s < 2; s++) if ((Edge(p, s) - q).Length < 12) grab = LeftEdge + s; }
                 if (grab < 0) { Clip h = null; foreach (Track t in ed.P.Tracks) { if (t.Audio || t.Hidden || t.Locked) continue; foreach (Clip k in t.Clips) if (h == null && !k.IsFx && ed.Time >= k.Start && ed.Time < k.End && Inside(q, Corners(Compositor.GeomOf(ed.P, k, ed.Time)))) h = k; } if (h == null) { ed.Select(null, false); return; } if (c != h) ed.Select(h.Id, false); c = h; grab = 5; if (e.ClickCount == 2 && c.Kind == MediaKind.Text && EditText != null) { EditText(); grab = -1; return; } }
-                if (ed.P.TrackOf(c).Locked) { grab = -1; return; } down = q; moved = false; g0 = Compositor.GeomOf(ed.P, c, ed.Time); x0 = c.Val("X", ed.Time); y0 = c.Val("Y", ed.Time); s0 = c.Val("Scale", ed.Time); a0 = c.Val("Angle", ed.Time); ed.Begin(); CaptureMouse();
+                if (ed.P.TrackOf(c).Locked) { grab = -1; return; } down = q; moved = false; g0 = Compositor.GeomOf(ed.P, c, ed.Time); x0 = c.Val("X", ed.Time); y0 = c.Val("Y", ed.Time); s0 = c.Val("Scale", ed.Time); a0 = c.Val("Angle", ed.Time); ed.Begin(); if (Fake == null) CaptureMouse();
             }
             protected override void OnMouseMove(MouseEventArgs e)
             {
-                if (!IsMouseCaptured || grab < 0) return; Clip c = ed.One; if (c == null) return; Point q = e.GetPosition(this); if (!moved && (q - down).Length < 3) return; moved = true; Point o = new Point(v.View.X + g0.Cx * K, v.View.Y + g0.Cy * K); double t = ed.Time; gx = gy = false;
+                if (!IsMouseCaptured && Fake == null || grab < 0) return; Clip c = ed.One; if (c == null) return; Point q = At(e); if (!moved && (q - down).Length < 3) return; moved = true; Point o = new Point(v.View.X + g0.Cx * K, v.View.Y + g0.Cy * K); double t = ed.Time; gx = gy = false;
                 if (grab == 5) { double x = x0 + (q.X - down.X) / v.View.Width, y = y0 + (q.Y - down.Y) / v.View.Height; if ((Keyboard.Modifiers & ModifierKeys.Shift) != 0) { if (Math.Abs(q.X - down.X) > Math.Abs(q.Y - down.Y)) y = y0; else x = x0; } if (Math.Abs(x) * v.View.Width < 7) { x = 0; gx = true; } if (Math.Abs(y) * v.View.Height < 7) { y = 0; gy = true; } c.SetVal("X", x, t); c.SetVal("Y", y, t); }
-                else if (grab == 4) { double a = Math.Atan2(q.Y - o.Y, q.X - o.X) * 180 / Math.PI + 90; a = (a + 540) % 360 - 180; foreach (double k in new[] { -180.0, -90, 0, 90, 180 }) if (Math.Abs(a - k) < 4) a = k; c.SetVal("Angle", a, t); } else { double f = (q - o).Length / Math.Max(4, (down - o).Length); c.SetVal("Scale", Math.Max(0.02, Math.Min(10, s0 * f)), t); } ed.Live();
+                else if (grab == 4) { double a = Math.Atan2(q.Y - o.Y, q.X - o.X) * 180 / Math.PI + 90; a = (a + 540) % 360 - 180; foreach (double k in new[] { -180.0, -90, 0, 90, 180 }) if (Math.Abs(a - k) < 4) a = k; c.SetVal("Angle", a, t); } else if (grab >= LeftEdge) { double a = g0.Angle * Math.PI / 180, half = Math.Abs((q.X - o.X) * Math.Cos(a) + (q.Y - o.Y) * Math.Sin(a)) / K; c.Wrap = Math.Max(0.05, Math.Min(4, half * 2 / Math.Max(0.01, s0) / ed.P.W)); } else { double f = (q - o).Length / Math.Max(4, (down - o).Length); c.SetVal("Scale", Math.Max(0.02, Math.Min(10, s0 * f)), t); } ed.Live();
             }
-            protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { if (!IsMouseCaptured) return; grab = -1; gx = gy = false; ReleaseMouseCapture(); if (moved) ed.End(true); else ed.Cancel(); InvalidateVisual(); }
+            protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e) { if (!IsMouseCaptured && Fake == null) return; grab = -1; gx = gy = false; ReleaseMouseCapture(); if (moved) ed.End(true); else ed.Cancel(); InvalidateVisual(); }
         }
         public static Action EditText;
     }

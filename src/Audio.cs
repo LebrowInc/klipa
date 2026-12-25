@@ -111,7 +111,7 @@ namespace Klipa
     {
         public string Path; public AudioReader R; TimeStretch s; public long Next = long.MinValue; public double Speed, In; public int Use;
         float hpX1, hpX2, hpY1, hpY2, hqX1, hqX2, hqY1, hqY2; float env; readonly float[] pk = new float[8];
-        public Voice(string p) { Path = p; R = new AudioReader(p); }
+        public readonly int Track; public Voice(string p, int track) { Path = p; Track = track; R = new AudioReader(p, track); }
         public void Read(Clip c, long rel, float[] b, int n)
         {
             double tm = c.Start + (double)rel / AudioReader.Rate; int lead = c.Denoise > 0.01 ? Denoiser.Delay : 0;
@@ -163,7 +163,7 @@ namespace Klipa
     /// <summary>Mistura do projeto. Uma instância por thread.</summary>
     public sealed class Mixer : IDisposable
     {
-        readonly Dictionary<string, Voice> voices = new Dictionary<string, Voice>(); readonly HashSet<string> bad = new HashSet<string>(); float[] tmp = new float[0]; float lim = 1;
+        readonly Dictionary<string, Voice> voices = new Dictionary<string, Voice>(); readonly Dictionary<string, int> bad = new Dictionary<string, int>(); float[] tmp = new float[0]; float lim = 1;
 
         public void Render(Project p, long frame, float[] dst, int n)
         {
@@ -179,10 +179,10 @@ namespace Klipa
                     if (frame + n <= a || frame >= b) continue;
                     long from = Math.Max(a, frame), to = Math.Min(b, frame + n); int off = (int)(from - frame), cnt = (int)(to - from);
                     Voice v;
-                    if (!voices.TryGetValue(c.Id, out v) || v.Path != c.Path)
+                    if (!voices.TryGetValue(c.Id, out v) || v.Path != c.Path || v.Track != c.Sound)
                     {
-                        if (bad.Contains(c.Path)) continue; if (v != null) v.Dispose();
-                        try { v = new Voice(c.Path); } catch (Exception e) { Log.Write("som", e); bad.Add(c.Path); voices.Remove(c.Id); continue; }
+                        int when; if (bad.TryGetValue(c.Path, out when) && Environment.TickCount - when < 5000) continue; if (v != null) v.Dispose();
+                        try { v = new Voice(c.Path, c.Sound); } catch (Exception e) { Log.Write("som", e); bad[c.Path] = Environment.TickCount; voices.Remove(c.Id); continue; }
                         voices[c.Id] = v; Trim(c.Id);
                     }
                     v.Use = Environment.TickCount; v.Read(c, from - zero, tmp, cnt);
@@ -205,7 +205,7 @@ namespace Klipa
         // ---- transição: o som de um lado some enquanto o do outro aparece, usando a sobra dos arquivos ----
         static bool Hears(Clip c) { return c.Sounds && !c.Mute; }
         /// <summary>Dois pedaços seguidos da mesma gravação: o som continua como está, sem cruzar.</summary>
-        static bool Same(Clip a, Clip b) { return a.Path == b.Path && a.Path != "" && Math.Abs(a.SrcTime(a.End) - b.In) < 0.05; }
+        static bool Same(Clip a, Clip b) { return a.Path == b.Path && a.Sound == b.Sound && a.Path != "" && Math.Abs(a.SrcTime(a.End) - b.In) < 0.05; }
         static double Before(Clip c) { return c.Ramp != 0 ? 0 : c.In / c.Speed; }
         static double After(Clip c) { return c.Ramp != 0 || c.SrcDur <= 0 ? 0 : Math.Max(0, (c.SrcDur - c.In) / c.Speed - c.Dur); }
         /// <summary>De -1 a 1: potência constante, para o volume não cair no meio.</summary>

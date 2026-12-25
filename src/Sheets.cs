@@ -19,7 +19,7 @@ namespace Klipa
         static readonly int[] Sides = { 480, 720, 1080, 1440, 2160, 4320 }; static readonly string[] SideNames = { "480p", "720p", "1080p Full HD", "1440p 2K", "2160p 4K", "4320p 8K" }; static readonly double[] Fps = { 24, 25, 30, 50, 60 };
         public ExportSheet(MainWindow w)
         {
-            win = w; ed = w.Ed; Margin = new Thickness(24, 20, 24, 22); name = ed.FilePath == null ? "Meu vídeo" : Path.GetFileNameWithoutExtension(ed.FilePath); fps = Array.IndexOf(Fps, ed.P.Fps); if (fps < 0) fps = 2; int side = Math.Min(ed.P.W, ed.P.H); res = 0; for (int i = 0; i < Sides.Length; i++) if (Sides[i] <= side + 8) res = i; Margin = new Thickness(0); head.Margin = new Thickness(28, 22, 28, 0); Children.Add(head); band.SetResourceReference(BackgroundProperty, "Raise"); band.Children.Add(ink); band.SizeChanged += delegate { Fill(); }; Children.Add(band); form.Margin = new Thickness(28, 16, 28, 24); Children.Add(form); Form();
+            win = w; ed = w.Ed; Margin = new Thickness(24, 20, 24, 22); name = ed.FilePath == null ? "Meu vídeo" : Path.GetFileNameWithoutExtension(ed.FilePath); fps = Array.IndexOf(Fps, ed.P.Fps); if (fps < 0) fps = 2; int side = Math.Min(ed.P.W, ed.P.H); res = 0; for (int i = 0; i < Sides.Length; i++) if (Sides[i] <= side + 8) res = i; Margin = new Thickness(0); head.Margin = new Thickness(28, 22, 28, 0); Children.Add(head); band.SetResourceReference(BackgroundProperty, "Raise"); band.Children.Add(ink); band.SizeChanged += delegate { Fill(); }; Children.Add(band); form.Margin = new Thickness(28, 16, 28, 24); Children.Add(form); if (win.Job == null) Form(); else Follow();
         }
         /// <summary>Exportando, a barra é o rastro do logo avançando até o fim.</summary>
         readonly Grid band = new Grid { Height = 40, ClipToBounds = true, Margin = new Thickness(28, 14, 28, 0), Visibility = Visibility.Collapsed }; readonly Titulo head = new Titulo("Exportar", 46); readonly Border ink = new Border { Background = Logo.Luz, BorderBrush = Logo.Creme, BorderThickness = new Thickness(0, 0, 3, 0), HorizontalAlignment = HorizontalAlignment.Left, Width = 0 }; double done;
@@ -44,20 +44,24 @@ namespace Klipa
         void Start()
         {
             OutFormat f = F[fmt]; string n = string.Join("-", name.Trim().Split(Path.GetInvalidFileNameChars())), dir = win.S.ExportDir; try { Directory.CreateDirectory(dir); } catch (Exception e) { warn.Text = "Não foi possível usar essa pasta: " + e.Message; return; } string p = Path.Combine(dir, n + ExportJob.Ext(f)); for (int i = 2; File.Exists(p); i++) p = Path.Combine(dir, n + " (" + i + ")" + ExportJob.Ext(f)); int w, h; Size(out w, out h);
-            job = new ExportJob { Path = p, Format = f, W = w, H = h, Fps = f == OutFormat.Gif ? 15 : Fps[fps], Hardware = win.S.Hw, Bitrate = ExportJob.SuggestBitrate(f, Math.Max(2, w), Math.Max(2, h), Fps[fps], q) }; Running(p); job.Changed += delegate { Dispatcher.BeginInvoke(new Action(Progress)); }; job.Start(ed.P);
+            job = new ExportJob { Path = p, Format = f, W = w, H = h, Fps = f == OutFormat.Gif ? 15 : Fps[fps], Hardware = win.S.Hw, Bitrate = ExportJob.SuggestBitrate(f, Math.Max(2, w), Math.Max(2, h), Fps[fps], q) }; win.Export(job); Follow(); job.Start(ed.P);
         }
+        /// <summary>A exportação pertence à janela: esta folha só mostra, e pode fechar e abrir de novo no meio.</summary>
+        void Follow() { job = win.Job; Running(job.Path); job.Changed += Heard; Progress(); }
+        void Heard() { Dispatcher.BeginInvoke(new Action(Progress)); }
         bool going; TextBlock left; StackPanel foot;
         void Running(string p)
         {
-            form.Children.Clear(); going = true; head.Text = "0%"; band.Visibility = Visibility.Visible; left = U.T("Preparando", 15, "Text"); TextBlock w = U.Note(Path.GetFileName(p)); w.Margin = new Thickness(0, 12, 0, 0); foot = U.H(8, U.Btn("Cancelar", () => { job.Cancel = true; left.Text = "Cancelando"; })); foot.HorizontalAlignment = HorizontalAlignment.Right; foot.Margin = new Thickness(0, 18, 0, 0); foreach (UIElement e in new UIElement[] { left, w, foot }) form.Children.Add(e);
+            form.Children.Clear(); going = true; head.Text = "0%"; band.Visibility = Visibility.Visible; left = U.T("Preparando", 15, "Text"); TextBlock w = U.Note(Path.GetFileName(p)); w.Margin = new Thickness(0, 12, 0, 0); Button keep = U.Btn("Continuar editando", win.CloseSheet, "Primary"); keep.Margin = new Thickness(8, 0, 0, 0); keep.TabIndex = 0; Button stop = U.Btn("Cancelar", () => { job.Cancel = true; left.Text = "Cancelando"; }, "Quiet"); stop.TabIndex = 1; foot = U.H(0, stop, keep); foot.HorizontalAlignment = HorizontalAlignment.Right; foot.Margin = new Thickness(0, 18, 0, 0); foreach (UIElement e in new UIElement[] { left, w, foot }) form.Children.Add(e);
         }
         void Progress()
         {
             if (!going) return; done = job.Progress; Fill(); head.Text = (int)(job.Progress * 100) + "%"; left.Text = job.Status; if (!job.Finished || foot.Tag != null) return; foot.Tag = 1; foot.Children.Clear();
-            if (job.Error == "cancelado") { going = false; Form(); return; } if (job.Error != null) { head.Text = "Não exportou"; done = 0; Fill(); band.Visibility = Visibility.Collapsed; left.Text = job.Error; left.SetResourceReference(TextBlock.ForegroundProperty, "Err"); foot.Children.Add(U.Btn("Voltar", () => { going = false; Form(); })); return; }
+            if (job.Error == "cancelado") { Leave(); Form(); return; } if (job.Error != null) { head.Text = "Não exportou"; done = 0; Fill(); band.Visibility = Visibility.Collapsed; left.Text = job.Error; left.SetResourceReference(TextBlock.ForegroundProperty, "Err"); foot.Children.Add(U.Btn("Voltar", () => { Leave(); Form(); })); return; }
             head.Text = "Vídeo pronto"; done = 1; Fill(); string t = job.Elapsed < 60 ? job.Elapsed.ToString("0.0") + " s" : U.Short(job.Elapsed) + " min"; left.Text = "Feito em " + t + ",  " + U.Bytes(new FileInfo(job.Path).Length); string p = job.Path; Button a = U.Btn("Mostrar na pasta", () => MainWindow.Reveal(p)), b = U.Btn("Assistir", () => { try { Process.Start(p); } catch (Exception e) { win.Notice(e.Message, true); } }, "Primary"); a.Margin = new Thickness(8, 0, 0, 0); b.Margin = new Thickness(8, 0, 0, 0); foot.Children.Add(U.Btn("Fechar", win.CloseSheet, "Quiet")); foot.Children.Add(a); foot.Children.Add(b); if (!win.IsActive && win.S.ClipSound) System.Media.SystemSounds.Asterisk.Play();
         }
-        public void Closed() { if (job != null && !job.Finished) { job.Cancel = true; win.Notice("Exportação cancelada.", false); } }
+        void Leave() { going = false; if (job != null) { job.Changed -= Heard; if (job.Finished) win.Export(null); } }
+        public void Closed() { Leave(); }
         public ExportJob Job { get { return job; } } public void TestStart() { Start(); }
     }
 

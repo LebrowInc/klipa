@@ -60,7 +60,7 @@ namespace Klipa
 
         public static IntPtr AudioOut(Guid sub, int kbps)
         {
-            if (sub == G.AAC) { IntPtr t = MF.AudioType(G.AAC, 48000, 2, 16); MF.Set(t, G.BlockAlign, 1u); MF.Set(t, G.AudioBytes, kbps >= 192 ? 24000u : kbps >= 160 ? 20000u : 16000u); return t; }
+            if (sub == G.AAC) { IntPtr t = MF.AudioType(G.AAC, 48000, 2, 16); MF.Set(t, G.BlockAlign, 1u); MF.Set(t, G.AudioBytes, kbps >= 192 ? 24000u : kbps >= 160 ? 20000u : kbps >= 128 ? 16000u : 12000u); return t; }
             Guid s = sub; IntPtr col; Com.Check(MFTranscodeGetAudioOutputAvailableTypes(ref s, 0x3F, IntPtr.Zero, out col), "Codificador de som"); int n; Com.Call(col, 3, &n); IntPtr best = IntPtr.Zero; uint bb = 0;
             for (int i = 0; i < n; i++)
             {
@@ -74,10 +74,12 @@ namespace Klipa
         public Tex NextTarget()
         {
             foreach (Slot s in pool) { Marshal.AddRef(s.Buf); if (Marshal.Release(s.Buf) == 1) { cur = s; return s.Tex; } }
+            /* em 8K cada quadro ocupa 133 MB na placa: a fila é menor para a memória não acabar no meio */ if (Patient && pool.Count >= Math.Max(6, Math.Min(16, (int)(1.2e9 / ((double)W * H * 4))))) { gpu.Flush(); for (int i = 0; i < 400; i++) { System.Threading.Thread.Sleep(1); foreach (Slot s in pool) { Marshal.AddRef(s.Buf); if (Marshal.Release(s.Buf) == 1) { cur = s; return s.Tex; } } } }
             Slot n = new Slot(); n.Tex = gpu.Create(W, H, Gpu.BGRA, true, false); Guid iid = new Guid("6f15aaf2-d208-4e89-9ab4-489535d34f9c"); Com.Check(Native.MFCreateDXGISurfaceBuffer(ref iid, n.Tex.Ptr, 0, false, out n.Buf), "SurfaceBuffer");
             Com.Call(n.Buf, 6, Com.N((long)W * H * 4)); pool.Add(n); cur = n; return n.Tex;
         }
-        Slot cur; public int PoolSize { get { return pool.Count; } }
+        /// <summary>Com muitos quadros na fila, espera o codificador devolver um em vez de criar mais.</summary>
+        public bool Patient; Slot cur; public int PoolSize { get { return pool.Count; } }
 
         /// <summary>Envia o quadro desenhado em NextTarget.</summary>
         public void Submit(long time)
@@ -134,7 +136,7 @@ namespace Klipa
                 else
                 {
                     bool ok = false; string why = null;
-                    if (Hardware && MF.HardwareEncoder(Sub(Format)) != null) try { RunMedia(p, tmp, true); ok = true; } catch (OperationCanceledException) { throw; } catch (Exception e) { Log.Write("codificador da placa", e); why = e.Message; if (IsDisk(e)) throw; }
+                    for (int go = 0; go < 2 && !ok && Hardware && MF.HardwareEncoder(Sub(Format)) != null; go++) /* outro programa pode ter tomado a placa por um instante: tenta de novo antes de ir para o processador */ try { RunMedia(p, tmp, true); ok = true; } catch (OperationCanceledException) { throw; } catch (Exception e) { Log.Write("codificador da placa", e); why = e.Message; if (IsDisk(e)) throw; }
                     if (!ok)
                     {
                         if (Format == OutFormat.AV1) throw new Exception("Esta placa não codifica AV1. Escolha H.264 ou HEVC."); if (Format == OutFormat.H264 && Math.Max(W, H) > 4096) throw new Exception("Acima de 4K o formato precisa ser HEVC com placa de vídeo.");
@@ -161,7 +163,7 @@ namespace Klipa
                 if (c != null) c.HwDecode = Hardware;
                 Encoder.Options o = new Encoder.Options { W = W, H = H, Fps = Fps, Bitrate = Bitrate, Hardware = hw && video, Gop = (int)Math.Round(Fps * 2) };
                 if (video) o.Video = Sub(Format); if (sound) { o.Audio = Format == OutFormat.Mp3 ? G.MP3 : G.AAC; o.AudioKbps = Format == OutFormat.Mp3 ? 320 : 192; }
-                using (Encoder e = new Encoder(tmp, o, g)) using (Mixer mix = new Mixer())
+                using (Encoder e = new Encoder(tmp, o, g) { Patient = true }) using (Mixer mix = new Mixer())
                 {
                     Stopwatch s = Stopwatch.StartNew(); int num, den; Encoder.Rate(Fps, out num, out den); long total = video ? Math.Max(1, (long)Math.Round((To - From) * num / den)) : 0; long aTotal = (long)Math.Round((To - From) * 48000), aPos = 0, a0 = (long)Math.Round(From * 48000); float[] b = new float[2048];
                     for (long i = 0; video ? i < total : aPos < aTotal; i++)
@@ -169,7 +171,7 @@ namespace Klipa
                         if (video)
                         {
                             double t = (double)i * den / num; c.LastError = null; c.Render(p, From + t, W, H, null); if (c.LastError != null) throw new Exception(c.LastError);
-                            Tex x = e.NextTarget(); g.Copy(c.Canvas, x); e.Submit((long)(t * 1e7)); c.Warm(p, From + t); if (e.PoolSize > 24) Thread.Sleep(5);
+                            Tex x = e.NextTarget(); g.Copy(c.Canvas, x); e.Submit((long)(t * 1e7)); c.Warm(p, From + t);
                             if (Gentle && !hw) Thread.Yield();
                         }
                         long until = video ? Math.Min(aTotal, (long)((i + 1) * 48000.0 * den / num) + 9600) : Math.Min(aTotal, aPos + 48000);

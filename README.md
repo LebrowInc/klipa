@@ -31,7 +31,10 @@ Get-FileHash .\Instalar-Klipa-Editor.exe
 - Vídeo, foto, música, voz e texto na mesma linha do tempo
 - 143 transições, além de efeitos, filtros, textos prontos e músicas livres
 - Vertical, quadrado ou do tamanho que você quiser, até 8K
-- Chroma key, estabilização, câmera lenta, redução de ruído e quadros-chave
+- Câmera lenta lisa, vídeo ao contrário, quadro congelado, chroma key e estabilização
+- Efeitos sonoros, redução de ruído e quadros-chave
+- Exporta enquanto você continua editando
+- Guarda versões anteriores do projeto
 - Exporta em MP4, AV1, GIF, MP3, M4A e WAV, usando a placa de vídeo
 - Três jeitos de usar: Rápido, Completo e Pro
 
@@ -44,7 +47,9 @@ Get-FileHash .\Instalar-Klipa-Editor.exe
 - Guarda de 30 segundos a 1 hora e salva quando você aperta Alt+F10
 - Só grava com um jogo aberto, e para sozinho quando ele fecha
 - Esconde a sua tela se você sair do jogo
+- Guarda o som do jogo e a sua voz em faixas separadas
 - Grava em HEVC, com arquivos menores
+- Limite de espaço, se você quiser
 
 ## Achou um problema ou teve uma ideia?
 

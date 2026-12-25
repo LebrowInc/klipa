@@ -26,7 +26,7 @@ namespace Klipa
             MediaItem m = new MediaItem { Path = path, Name = System.IO.Path.GetFileNameWithoutExtension(path) };
             if (ImageExt.Contains(System.IO.Path.GetExtension(path).ToLowerInvariant()))
             {
-                BitmapSource b = LoadImage(path, 0); m.Kind = MediaKind.Image; m.W = b.PixelWidth; m.H = b.PixelHeight; return m;
+                BitmapSource b = LoadImage(path, 0); m.Kind = MediaKind.Image; m.W = b.PixelWidth; m.H = b.PixelHeight; Gif g = Gif.Open(path); if (g != null) { m.Dur = g.Dur; m.W = g.W; m.H = g.H; } return m;
             }
             IntPtr r; int hr = Native.MFCreateSourceReaderFromURL(path, IntPtr.Zero, out r);
             if (hr < 0) throw new Exception((uint)hr == 0xC00D36C4 && (path.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".opus", StringComparison.OrdinalIgnoreCase)) ? "Este Windows ainda não abre arquivos .ogg. A extensão grátis da Microsoft, Web Media Extensions, resolve: está na Microsoft Store." : Explain(hr));
@@ -55,6 +55,13 @@ namespace Klipa
         {
             byte[] b = g.ToByteArray(); string s = ""; for (int i = 0; i < 4; i++) if (b[i] > 32 && b[i] < 127) s += (char)b[i];
             return s.ToUpperInvariant() == "HVC1" ? "HEVC" : s;
+        }
+        /// <summary>Em que posição do leitor está cada faixa de som, na ordem do arquivo. O Windows lista as faixas de trás para a frente e não diz qual é qual;
+        /// a taxa de cada uma, que o arquivo também guarda, desfaz a dúvida.</summary>
+        public static List<int> SoundStreams(IntPtr reader, string path)
+        {
+            var at = new List<int>(); var rate = new List<uint>(); for (int i = 0; i < 64; i++) { IntPtr t; if (Com.Call(reader, 5, Com.N(i), null, &t) < 0) break; if (MF.GuidOf(t, G.MajorType) == G.Audio) { at.Add(i); rate.Add(MF.U32(t, G.AudioBytes, 0) * 8); } Com.Release(ref t); }
+            if (at.Count < 2) return at; uint[] file = Trilhas.Rates(path); if (file.Length == at.Count && file.Distinct().Count() == file.Length && file.All(rate.Contains)) return file.Select(r => at[rate.IndexOf(r)]).ToList(); at.Reverse(); return at;
         }
         public static double Duration(IntPtr reader)
         {
@@ -163,7 +170,7 @@ namespace Klipa
             return false;
         }
 
-        void Adopt()
+        void Adopt(ref Tex to)
         {
             IntPtr buf; if (Com.Call(next, 40, Com.N(0), &buf) < 0) return;
             IntPtr dx = Com.Query(buf, "e7174cfa-1c9e-48b1-8866-626226bfc258");
@@ -173,8 +180,8 @@ namespace Klipa
                 if (Com.Call(dx, 3, &g, &t) >= 0)
                 {
                     Com.Call(dx, 4, &sub); TexDesc d = Gpu.Describe(t);
-                    gpu.Ensure(ref Tex, Math.Min(outW, (int)d.W), Math.Min(outH, (int)d.H), d.Format, false);
-                    gpu.CopyFrom(t, sub, Tex); Com.Release(ref t);
+                    gpu.Ensure(ref to, Math.Min(outW, (int)d.W), Math.Min(outH, (int)d.H), d.Format, false);
+                    gpu.CopyFrom(t, sub, to); Com.Release(ref t);
                 }
                 Com.Release(ref dx);
             }
@@ -183,15 +190,23 @@ namespace Klipa
                 IntPtr c; Com.Check(Com.Call(next, 41, &c), "Contiguous"); byte* p; int max, len;
                 if (Com.Call(c, 3, &p, &max, &len) >= 0)
                 {
-                    gpu.Ensure(ref Tex, outW, outH, Gpu.BGRX, false);
+                    gpu.Ensure(ref to, outW, outH, Gpu.BGRX, false);
                     int st = Math.Abs(stride) < outW * 4 ? outW * 4 : Math.Abs(stride);
-                    if (stride < 0) { byte[] flip = new byte[outW * 4 * outH]; fixed (byte* f = flip) { for (int y = 0; y < outH; y++) Buffer.MemoryCopy(p + (long)(outH - 1 - y) * st, f + (long)y * outW * 4, outW * 4, outW * 4); gpu.Upload(Tex, (IntPtr)f, outW * 4); } }
-                    else if (len >= st * outH) gpu.Upload(Tex, (IntPtr)p, st);
+                    if (stride < 0) { byte[] flip = new byte[outW * 4 * outH]; fixed (byte* f = flip) { for (int y = 0; y < outH; y++) Buffer.MemoryCopy(p + (long)(outH - 1 - y) * st, f + (long)y * outW * 4, outW * 4, outW * 4); gpu.Upload(to, (IntPtr)f, outW * 4); } }
+                    else if (len >= st * outH) gpu.Upload(to, (IntPtr)p, st);
                     Com.Call(c, 4);
                 }
                 Com.Release(ref c);
             }
-            Com.Release(ref buf); CurTime = nextTime;
+            Com.Release(ref buf);
+        }
+        /// <summary>O próximo quadro passa a ser o da tela. Se ele já tinha sido copiado por Ahead, só troca as duas imagens de lugar.</summary>
+        void Show() { if (ahead != null && aheadTime == nextTime) { Tex x = Tex; Tex = ahead; ahead = x; aheadTime = -1; } else Adopt(ref Tex); CurTime = nextTime; }
+        Tex ahead; double aheadTime = -1;
+        /// <summary>O quadro que vem depois do que está na tela, e quanto do caminho até ele já passou (0 a 1). Null se não houver, ou se houver um buraco no vídeo.</summary>
+        public Tex Ahead(double t, out double part)
+        {
+            part = 0; double gap = nextTime - CurTime; if (next == IntPtr.Zero || CurTime < 0 || Tex == null || gap < 0.002 || gap > 0.2) return null; part = Math.Max(0, Math.Min(1, (t - CurTime) / gap)); if (ahead == null || aheadTime != nextTime) { Adopt(ref ahead); aheadTime = nextTime; } return ahead != null && ahead.W == Tex.W && ahead.H == Tex.H ? ahead : null;
         }
 
         void Seek(double t)
@@ -219,7 +234,7 @@ namespace Klipa
                 bool more = Advance(); bool show = !more || nextTime > t + 0.002;
                 if (show || (abort != null && (++n % 8) == 0 && abort()))
                 {
-                    IntPtr nn = next; double nt = nextTime; next = keep; nextTime = kt; Adopt(); next = nn; nextTime = nt; keep = Release1(keep);
+                    IntPtr nn = next; double nt = nextTime; next = keep; nextTime = kt; Show(); next = nn; nextTime = nt; keep = Release1(keep);
                     have = true; if (!show) { return Tex; }
                 }
                 else { Com.Release(ref keep); }
@@ -229,7 +244,7 @@ namespace Klipa
         }
         static IntPtr Release1(IntPtr p) { Com.Release(ref p); return p; }
         void CloseReader() { Com.Release(ref next); Com.Release(ref reader); }
-        public void Dispose() { CloseReader(); if (Tex != null) Tex.Dispose(); Tex = null; }
+        public void Dispose() { CloseReader(); if (Tex != null) Tex.Dispose(); Tex = null; if (ahead != null) ahead.Dispose(); ahead = null; }
     }
 
     /// <summary>Som de qualquer arquivo em 48 kHz estéreo float, na ordem, com busca.</summary>
@@ -240,14 +255,16 @@ namespace Klipa
         public long Position { get { return frame; } }
         public bool Ended { get { return eos && pos >= len; } }
 
-        public AudioReader(string path)
+        readonly int stream = MediaFile.FirstAudio;
+        /// <param name="track">qual das faixas de som do arquivo, a partir de 0; se não existir, a primeira</param>
+        public AudioReader(string path, int track = 0)
         {
             MF.Startup(); IntPtr r; int hr = Native.MFCreateSourceReaderFromURL(path, IntPtr.Zero, out r);
             if (hr < 0) throw new Exception(MediaFile.Explain(hr));
-            reader = r; Com.Call(r, 4, Com.N(MediaFile.AllStreams), Com.N(0));
-            hr = Com.Call(r, 4, Com.N(MediaFile.FirstAudio), Com.N(1));
+            reader = r; Com.Call(r, 4, Com.N(MediaFile.AllStreams), Com.N(0)); List<int> many = MediaFile.SoundStreams(r, path); if (many.Count > 1) stream = many[track < many.Count ? track : 0];
+            hr = Com.Call(r, 4, Com.N(stream), Com.N(1));
             IntPtr t = MF.AudioType(G.Float, Rate, 2, 32);
-            if (hr >= 0) hr = Com.Call(r, 7, Com.N(MediaFile.FirstAudio), null, (void*)t);
+            if (hr >= 0) hr = Com.Call(r, 7, Com.N(stream), null, (void*)t);
             Com.Release(ref t);
             if (hr < 0) { Com.Release(ref reader); throw new HResultException("O som deste arquivo não pôde ser lido", hr); }
         }
@@ -258,7 +275,7 @@ namespace Klipa
             for (int i = 0; i < 1000 && !eos; i++)
             {
                 uint idx, flags; long ts; IntPtr s;
-                if (Com.Call(reader, 9, Com.N(MediaFile.FirstAudio), null, &idx, &flags, &ts, &s) < 0) { eos = true; return false; }
+                if (Com.Call(reader, 9, Com.N(stream), null, &idx, &flags, &ts, &s) < 0) { eos = true; return false; }
                 if ((flags & 3) != 0) eos = true;
                 if (s == IntPtr.Zero) continue;
                 IntPtr c; byte* p; int max, n;
@@ -380,17 +397,17 @@ namespace Klipa
             finally { Com.Release(ref r); }
         }
 
-        public static Wave GetWave(string path, double dur)
+        public static Wave GetWave(string path, double dur, int track = 0)
         {
             lock (waves)
             {
-                Wave w; if (waves.TryGetValue(path, out w)) return w;
-                w = new Wave { Peak = new float[Math.Max(1, (int)(dur * 100) + 200)] }; waves[path] = w;
+                string key = track == 0 ? path : path + "|" + track; Wave w; if (waves.TryGetValue(key, out w)) return w;
+                w = new Wave { Peak = new float[Math.Max(1, (int)(dur * 100) + 200)] }; waves[key] = w;
                 Push(audioJobs, delegate
                 {
                     try
                     {
-                        using (AudioReader r = new AudioReader(path))
+                        using (AudioReader r = new AudioReader(path, track))
                         {
                             float[] b = new float[480 * 2];
                             while (!r.Ended && w.Count < w.Peak.Length)

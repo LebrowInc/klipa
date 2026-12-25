@@ -19,6 +19,10 @@ namespace Klipa
         public MediaKind Kind; public string Path = ""; public string Name = "";
         public double Start, Dur, In, Speed = 1;      // Start e Dur na linha do tempo; In no arquivo
         public double SrcDur;                         // duração do arquivo (0 = sem limite)
+        public bool Smooth = true;                    // câmera lenta com quadros criados no meio
+        public int AudioTrack; /* qual faixa de som do arquivo; 0 é a principal */ [ScriptIgnore] public int Sound { get { return RevOf != null ? 0 : AudioTrack; } } // o arquivo virado só tem uma
+        public string RevOf; public double RevA, RevB; // ao contrário: Path é o arquivo virado; o original e o trecho dele ficam aqui
+        public bool Frozen;                           // quadro parado: In é o quadro, e a duração é livre
         public int SrcW, SrcH, Rot; public bool HasAudio;
 
         // enquadramento
@@ -44,7 +48,9 @@ namespace Klipa
 
         // texto
         public string Text = ""; public string Font = "Segoe UI"; public double Size = 90; public string Fill = "#FFFFFF", Stroke = "#000000", Box = "#000000";
-        public double StrokeW, Shadow = 0.5, BoxAlpha, LineGap = 1.1; public bool Bold = true, Italic; public int Align = 1;
+        public double StrokeW, Shadow = 0.5, BoxAlpha, LineGap = 1.1; public bool Bold = true, Italic; public int Align = 1; public double Wrap; // Wrap: largura máxima da caixa, em parte do quadro; 0 = a linha nunca quebra sozinha
+        /// <summary>GIF: foto que se mexe, e por isso tem velocidade.</summary>
+        [ScriptIgnore] public bool IsGif { get { return Kind == MediaKind.Image && Path.EndsWith(".gif", StringComparison.OrdinalIgnoreCase); } }
 
         [ScriptIgnore] public double End { get { return Start + Dur; } }
         [ScriptIgnore] public bool Visual { get { return Kind != MediaKind.Audio; } }
@@ -53,9 +59,9 @@ namespace Klipa
         /// <summary>Caixinha de efeito ou filtro: muda tudo o que estiver nas faixas de baixo enquanto durar.</summary>
         [ScriptIgnore] public bool IsFx { get { return Kind == MediaKind.Effect; } }
         [ScriptIgnore] public bool HasFile { get { return Kind != MediaKind.Text && Kind != MediaKind.Effect; } }
-        [ScriptIgnore] public bool Sounds { get { return Kind == MediaKind.Audio || (Kind == MediaKind.Video && HasAudio); } }
+        [ScriptIgnore] public bool Sounds { get { return Kind == MediaKind.Audio || (Kind == MediaKind.Video && HasAudio && !Frozen); } }
         /// <summary>Tempo no arquivo para um instante da linha do tempo.</summary>
-        public double SrcTime(double t) { if (Ramp == 0) return In + (t - Start) * Speed; return In + Curve((t - Start) / Math.Max(1e-6, Dur)) * Dur * Speed; }
+        public double SrcTime(double t) { if (Frozen) return In; if (Ramp == 0) return In + (t - Start) * Speed; return In + Curve((t - Start) / Math.Max(1e-6, Dur)) * Dur * Speed; }
         /// <summary>O mesmo, valendo também um pouco antes do começo e depois do fim: usa a sobra do arquivo e, onde não há sobra, repete o último quadro.</summary>
         public double SrcNear(double t) { if (Ramp != 0) t = Math.Max(Start, Math.Min(End - 1e-3, t)); double s = SrcTime(t); if (SrcDur > 0 && t > End - 1e-6) s = Math.Min(s, SrcDur - 0.03); return Math.Max(0, s); }
         /// <summary>Velocidade naquele instante, já com a rampa.</summary>
@@ -250,6 +256,7 @@ namespace Klipa
                 r.In = mid;
                 if (c.Ramp != 0) { double u = c.RampA + cut / c.Dur * (c.RampB - c.RampA); r.RampA = u; c.RampB = u; r.Speed = (end - mid) / (c.Dur - cut); c.Speed = (mid - c.In) / cut; }
             }
+            else if (c.IsGif) r.In = mid;
             r.Start = t; r.Dur = c.Dur - cut; c.Dur = cut;
             c.AnimOut = 0; c.FadeOut = 0; r.AnimIn = 0; r.FadeIn = 0; r.Cut = null;
             tr.Clips.Insert(tr.Clips.IndexOf(c) + 1, r); return r;

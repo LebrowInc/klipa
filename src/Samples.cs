@@ -41,7 +41,7 @@ namespace Klipa
         public static void Text(Editor ed, int i, Action<BitmapSource[]> done) { Project p = TextStage(i); Dispatcher ui = Application.Current.Dispatcher; ed.Player.Post(delegate (Compositor c) { BitmapSource[] r = new BitmapSource[(int)(2.59 * Fps)]; for (int k = 0; k < r.Length; k++) r[k] = U.Bitmap(c.Snap(p, 2.59 * k / (r.Length - 1), W, H), W, H); ui.BeginInvoke(DispatcherPriority.Background, new Action(delegate { done(r); })); }); }
         /// <summary>Para os testes: esquece as amostras já desenhadas, como na primeira vez.</summary>
         public static void Forget() { still.Clear(); }
-        static Project TextStage(int i) { Clip c = Library.TextPreset(i); c.X = c.Y = 0; c.Dur = 2.6; double big = TextRender.Measure(c, Compositor.TextPx(new Project { W = W * 4, H = H * 4 }, c)).Width; c.Scale = Math.Min(3.2, W * 4 * 0.94 / Math.Max(1, big)); double tall = TextRender.Measure(c, Compositor.TextPx(new Project { W = W * 4, H = H * 4 }, c)).Height; c.Scale = Math.Min(c.Scale, H * 4 * 0.9 / tall); return Stage(c, "#1C1C1C"); }
+        static Project TextStage(int i) { Clip c = Library.TextPreset(i); c.Wrap = c.X = c.Y = 0; c.Dur = 2.6; double big = TextRender.Measure(c, Compositor.TextPx(new Project { W = W * 4, H = H * 4 }, c)).Width; c.Scale = Math.Min(3.2, W * 4 * 0.94 / Math.Max(1, big)); double tall = TextRender.Measure(c, Compositor.TextPx(new Project { W = W * 4, H = H * 4 }, c)).Height; c.Scale = Math.Min(c.Scale, H * 4 * 0.9 / tall); return Stage(c, "#1C1C1C"); }
     }
 
     /// <summary>Toca uma sequência. Um relógio só para todas, que para quando nenhuma está tocando.</summary>
