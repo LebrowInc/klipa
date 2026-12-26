@@ -125,13 +125,15 @@ namespace Klipa
         public void Start(Project p) { Project q = p.Clone(); th = new Thread(delegate () { Run(q); }); th.IsBackground = true; th.Priority = Gentle ? ThreadPriority.BelowNormal : ThreadPriority.Normal; th.Start(); }
         public void Wait() { th.Join(); }
         void Raise() { Action a = Changed; if (a != null) a(); }
+        /// <summary>O que precisa estar pronto antes de exportar. Recebe quem mostra o andamento e responde se é para continuar.</summary>
+        public static Func<Project, Func<double, bool>, bool> Before;
 
         void Run(Project p)
         {
             Com.InitThread(); Native.SetThreadExecutionState(0x80000001); Stopwatch sw = Stopwatch.StartNew(); string tmp = System.IO.Path.Combine(System.IO.Path.GetDirectoryName(Path), "." + System.IO.Path.GetFileNameWithoutExtension(Path) + "-" + Guid.NewGuid().ToString("N").Substring(0, 6) + Ext(Format));
             try
             {
-                if (To <= From) { From = 0; To = p.Duration; } if (To <= From) throw new Exception("O projeto está vazio.");
+                if (To <= From) { From = 0; To = p.Duration; } if (To <= From) throw new Exception("O projeto está vazio."); if (Before != null && Format != OutFormat.Gif && !Before(p, v => { Status = "Separando a voz, " + (int)(v * 100) + "%"; Raise(); return !Cancel; })) throw new OperationCanceledException();
                 if (Format == OutFormat.Gif) RunGif(p, tmp); else if (Format == OutFormat.Wav) RunWav(p, tmp); else if (!HasVideo(Format)) RunMedia(p, tmp, true);
                 else
                 {
@@ -149,7 +151,7 @@ namespace Klipa
             catch (Exception e) { Log.Write("exportar", e); Error = e.Message; Status = "Falhou"; }
             finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch (IOException) { } Native.SetThreadExecutionState(0x80000000); Elapsed = sw.Elapsed.TotalSeconds; Finished = true; Raise(); }
         }
-        static bool IsDisk(Exception e) { HResultException h = e as HResultException; return (h != null && (uint)h.Code == 0x80070070) || (e is IOException && ((uint)e.HResult & 0xffff) == 0x70); }
+        internal static bool IsDisk(Exception e) { HResultException h = e as HResultException; return (h != null && (uint)h.Code == 0x80070070) || (e is IOException && ((uint)e.HResult & 0xffff) == 0x70); }
         void Step(double f, Stopwatch s) { if (Cancel) throw new OperationCanceledException(); Progress = (float)Math.Min(0.999, f); double left = f > 0.01 ? s.Elapsed.TotalSeconds * (1 - f) / f : 0; Status = left > 0 ? "Faltam " + Fmt(left) : "Preparando"; if (s.ElapsedMilliseconds - tick > 100) { tick = s.ElapsedMilliseconds; Raise(); } }
         long tick; static string Fmt(double s) { return s < 60 ? Math.Ceiling(s) + " s" : Math.Floor(s / 60) + " min " + Math.Floor(s % 60) + " s"; }
 

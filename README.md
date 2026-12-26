@@ -33,7 +33,9 @@ Get-FileHash .\Instalar-Klipa-Editor.exe
 - 143 transições, além de efeitos, filtros, textos prontos e músicas livres
 - Vertical, quadrado ou do tamanho que você quiser, até 8K
 - Câmera lenta lisa, vídeo ao contrário, quadro congelado, chroma key e estabilização
-- Efeitos sonoros, redução de ruído e quadros-chave
+- 243 efeitos sonoros por tipo, com busca, todos livres
+- Separa a voz do barulho e deixa com som de estúdio, no seu computador
+- Quadros-chave
 - Exporta enquanto você continua editando
 - Guarda uma cópia do projeto a cada minuto
 - Exporta em MP4, AV1, GIF, MP3, M4A e WAV, usando a placa de vídeo

@@ -26,7 +26,7 @@ namespace Klipa
             MediaItem m = new MediaItem { Path = path, Name = System.IO.Path.GetFileNameWithoutExtension(path) };
             if (ImageExt.Contains(System.IO.Path.GetExtension(path).ToLowerInvariant()))
             {
-                BitmapSource b = LoadImage(path, 0); m.Kind = MediaKind.Image; m.W = b.PixelWidth; m.H = b.PixelHeight; Gif g = Gif.Open(path); if (g != null) { m.Dur = g.Dur; m.W = g.W; m.H = g.H; } return m;
+                m.Kind = MediaKind.Image; ImageSize(path, out m.W, out m.H); Gif g = Gif.Open(path); if (g != null) { m.Dur = g.Dur; m.W = g.W; m.H = g.H; } return m;
             }
             IntPtr r; int hr = Native.MFCreateSourceReaderFromURL(path, IntPtr.Zero, out r);
             if (hr < 0) throw new Exception((uint)hr == 0xC00D36C4 && (path.EndsWith(".ogg", StringComparison.OrdinalIgnoreCase) || path.EndsWith(".opus", StringComparison.OrdinalIgnoreCase)) ? "Este Windows ainda não abre arquivos .ogg. A extensão grátis da Microsoft, Web Media Extensions, resolve: está na Microsoft Store." : Explain(hr));
@@ -81,6 +81,35 @@ namespace Klipa
             return "Não foi possível abrir o arquivo (0x" + hr.ToString("X8") + ").";
         }
 
+        static int Turn(BitmapSource s) { try { BitmapMetadata md = s.Metadata as BitmapMetadata; object o = md == null ? null : md.GetQuery("System.Photo.Orientation"); if (o != null) { int v = Convert.ToInt32(o); return v == 3 ? 180 : v == 6 ? 90 : v == 8 ? 270 : 0; } } catch (Exception) { } return 0; }
+        /// <summary>Só o tamanho, sem abrir a imagem: uma foto de celular leva mais de um segundo para abrir inteira.</summary>
+        static void ImageSize(string path, out int w, out int h)
+        {
+            using (FileStream f = new FileStream(path, FileMode.Open, FileAccess.Read, FileShare.ReadWrite)) { BitmapFrame s = BitmapDecoder.Create(f, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0]; w = s.PixelWidth; h = s.PixelHeight; if ((long)w * h > 210000000) throw new Exception("Esta imagem é grande demais."); if (Turn(s) % 180 != 0) { int x = w; w = h; h = x; } }
+        }
+        /// <summary>Quadro de 10 bits? Diz também qual a curva de brilho e se usa a faixa cheia, do jeito que o programa "Dez" da placa espera.</summary>
+        public static bool Ten(IntPtr type, out int mode, out int full)
+        {
+            uint tr = MF.U32(type, G.Transfer, 0); mode = tr == 16 ? 1 : tr == 15 ? 2 : MF.U32(type, G.YuvMatrix, 0) >= 4 || MF.U32(type, G.Primaries, 0) == 9 ? 3 : 0; full = MF.U32(type, G.NominalRange, 2) == 1 ? 1 : 0; Guid s = MF.GuidOf(type, G.Subtype); return mode == 1 || mode == 2 || s == G.HEVC && MF.U32(type, G.Profile, 0) == 2;
+        }
+        /// <summary>O vídeo tem 10 bits por cor, como o HDR do celular?</summary>
+        public static bool Ten(string path)
+        {
+            bool was; lock (tens) if (tens.TryGetValue(path, out was)) return was; was = Look(path); lock (tens) tens[path] = was; return was;
+        }
+        static readonly Dictionary<string, bool> tens = new Dictionary<string, bool>();
+        static bool Look(string path)
+        {
+            MF.Startup(); IntPtr r = IntPtr.Zero, t = IntPtr.Zero; try { int a, b; return Native.MFCreateSourceReaderFromURL(path, IntPtr.Zero, out r) >= 0 && Com.Call(r, 5, Com.N(FirstVideo), null, &t) >= 0 && Ten(t, out a, out b); } finally { Com.Release(ref t); Com.Release(ref r); }
+        }
+        /// <summary>O Windows gira sozinho o vídeo gravado em pé ou de cabeça para baixo. Aqui quem gira é o Compositor; sem este aviso, girava duas vezes.</summary>
+        public static void KeepTurn(IntPtr reader)
+        {
+            IntPtr ex = Com.Query(reader, "7b981cf0-560e-4116-9875-b099895f23d7"); if (ex == IntPtr.Zero) return;
+            for (int i = 0; i < 8; i++) { Guid kind; IntPtr t; if (Com.Call(ex, 16, Com.N(FirstVideo), Com.N(i), &kind, &t) < 0) break; IntPtr p = Com.Query(t, "a3f675d5-6119-4f7f-a100-1d8b280f0efb"); if (p != IntPtr.Zero) Com.Call(p, 7, Com.N(0)); Com.Release(ref p); Com.Release(ref t); }
+            Com.Release(ref ex);
+        }
+
         public static BitmapSource LoadImage(string path, int maxSide)
         {
             BitmapSource s;
@@ -89,9 +118,7 @@ namespace Klipa
                 BitmapFrame size = BitmapDecoder.Create(f, BitmapCreateOptions.DelayCreation | BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.None).Frames[0]; if ((long)size.PixelWidth * size.PixelHeight > 210000000) throw new Exception("Esta imagem é grande demais."); f.Position = 0;
                 BitmapDecoder d = BitmapDecoder.Create(f, BitmapCreateOptions.PreservePixelFormat | BitmapCreateOptions.IgnoreColorProfile, BitmapCacheOption.OnLoad);
                 s = d.Frames[0];
-                int rot = 0;
-                try { BitmapMetadata md = s.Metadata as BitmapMetadata; object o = md == null ? null : md.GetQuery("System.Photo.Orientation"); if (o != null) { int v = Convert.ToInt32(o); rot = v == 3 ? 180 : v == 6 ? 90 : v == 8 ? 270 : 0; } }
-                catch (Exception) { }
+                int rot = Turn(s);
                 double k = maxSide > 0 ? Math.Min(1, (double)maxSide / Math.Max(s.PixelWidth, s.PixelHeight)) : 1;
                 if (rot != 0 || k < 1)
                 {
@@ -108,12 +135,15 @@ namespace Klipa
     /// <summary>Entrega o quadro de vídeo de um instante, com busca precisa.</summary>
     public sealed unsafe class VideoReader : IDisposable
     {
-        public readonly string Path; public Tex Tex; public int Rot; public double Dur; public bool OnGpu;
+        public readonly string Path; public int Rot; public double Dur; public bool OnGpu;
         public double CurTime = -1; public long LastUse;
         readonly Gpu gpu; IntPtr reader, next; double nextTime = -1; bool eos; int outW, outH, stride;
         readonly int limit; bool triedSoft; double lowT = double.MaxValue;
+        /// <summary>Um quadro na placa. O de 10 bits chega cru, em luz e cor, e só vira imagem quando for usado: copiar pode ser em qualquer linha de execução, desenhar não.</summary>
+        sealed class Pic { public Tex T, Y, C; public bool Wet; public void Dispose() { if (T != null) T.Dispose(); if (Y != null) Y.Dispose(); if (C != null) C.Dispose(); T = Y = C = null; Wet = false; } }
+        Pic now = new Pic(), ahead = new Pic(); bool ten; int mode, full, lowW, lowH, tall;
 
-        /// <param name="maxH">0 = tamanho original; senão reduz já na decodificação.</param>
+        /// <param name="maxH">0 = tamanho original; senão reduz já na decodificação. Negativo: a medida vale para o lado menor.</param>
         public VideoReader(string path, Gpu g, bool hw, int maxH)
         {
             Path = path; gpu = g; limit = maxH;
@@ -131,17 +161,19 @@ namespace Klipa
             reader = r; OnGpu = hw; Dur = MediaFile.Duration(r);
             Com.Call(r, 4, Com.N(MediaFile.AllStreams), Com.N(0)); Com.Check(Com.Call(r, 4, Com.N(MediaFile.FirstVideo), Com.N(1)), "SelectStream");
             IntPtr nt; Com.Check(Com.Call(r, 5, Com.N(MediaFile.FirstVideo), null, &nt), "NativeType");
-            int w, h, cw, ch; MF.VisibleSize(nt, out w, out h); MF.U64(nt, G.FrameSize, out cw, out ch); Rot = (int)MF.U32(nt, G.Rotation, 0) / 90 % 4; Com.Release(ref nt);
-            bool set = false; int side = Rot % 2 == 1 ? w : h;
-            if (limit > 0 && side > limit * 1.3)
+            int w, h, cw, ch; MF.VisibleSize(nt, out w, out h); MF.U64(nt, G.FrameSize, out cw, out ch); Rot = (int)MF.U32(nt, G.Rotation, 0) / 90 % 4; ten = MediaFile.Ten(nt, out mode, out full) && (!hw || gpu.Ten); Com.Release(ref nt);
+            bool set = false; lowW = lowH = 0; int side = limit < 0 ? Math.Min(w, h) : Rot % 2 == 1 ? w : h, most = Math.Abs(limit);
+            if (most > 0 && side > most * 1.3)
             {
-                double k = (double)limit / side; int sw = Math.Max(2, (int)(w * k) & ~1), sh = Math.Max(2, (int)(h * k) & ~1);
-                set = SetOut(sw, sh);
+                double k = (double)most / side; int sw = Math.Max(2, (int)(w * k) & ~1), sh = Math.Max(2, (int)(h * k) & ~1);
+                if (ten) { lowW = sw; lowH = sh; } else set = SetOut(sw, sh);
             }
+            // Pedir 10 bits já convertidos em RGB custa seis vezes mais que ler como estão no arquivo e converter aqui
+            if (ten) { IntPtr t = MF.MediaType(G.Video, G.P010); int ok = Com.Call(r, 7, Com.N(MediaFile.FirstVideo), null, (void*)t); Com.Release(ref t); if (ok >= 0) { ReadType(); return; } ten = false; if (lowW > 0) set = SetOut(lowW, lowH); }
             // HEVC guarda 1088 linhas e mostra 1080. Sem pedir o tamanho visível, o Windows estica a imagem para caber nas 1088
-            if (!set && (cw != w || ch != h)) set = SetOut(w, h);
+            if (!set && (cw != w || ch != h || Rot != 0)) set = SetOut(w, h);
             if (!set && !SetOut(0, 0)) throw new Exception("Falta no Windows o codec deste vídeo. Para HEVC ou AV1, a extensão oficial está na Microsoft Store.");
-            ReadType();
+            if (Rot != 0) MediaFile.KeepTurn(reader); ReadType();
         }
         bool SetOut(int w, int h)
         {
@@ -151,7 +183,7 @@ namespace Klipa
         void ReadType()
         {
             IntPtr t; Com.Check(Com.Call(reader, 6, Com.N(MediaFile.FirstVideo), &t), "OutputType");
-            MF.VisibleSize(t, out outW, out outH); int fw, fh; MF.U64(t, G.FrameSize, out fw, out fh); stride = (int)MF.U32(t, G.DefaultStride, (uint)(fw * 4));
+            MF.VisibleSize(t, out outW, out outH); int fw, fh; MF.U64(t, G.FrameSize, out fw, out fh); tall = fh; stride = (int)MF.U32(t, G.DefaultStride, (uint)(fw * (ten ? 2 : 4)));
             Rot = (int)MF.U32(t, G.Rotation, (uint)(Rot * 90)) / 90 % 4; Com.Release(ref t);
         }
 
@@ -170,7 +202,12 @@ namespace Klipa
             return false;
         }
 
-        void Adopt(ref Tex to)
+        Tex Paint(Pic p)
+        {
+            if (p.Wet) { p.Wet = false; int w = lowW > 0 ? lowW : p.Y.W, h = lowH > 0 ? lowH : p.Y.H; gpu.Ensure(ref p.T, w, h, Gpu.BGRA, true); gpu.Target(p.T); gpu.Draw("Dez", new float[] { 2, 0, 0, -2, 0, 0, 0, 0, p.Y.W, p.Y.H, w, h, mode, full }, p.Y, p.C, Blend.None); }
+            return p.T;
+        }
+        void Adopt(Pic to)
         {
             IntPtr buf; if (Com.Call(next, 40, Com.N(0), &buf) < 0) return;
             IntPtr dx = Com.Query(buf, "e7174cfa-1c9e-48b1-8866-626226bfc258");
@@ -180,8 +217,7 @@ namespace Klipa
                 if (Com.Call(dx, 3, &g, &t) >= 0)
                 {
                     Com.Call(dx, 4, &sub); TexDesc d = Gpu.Describe(t);
-                    gpu.Ensure(ref to, Math.Min(outW, (int)d.W), Math.Min(outH, (int)d.H), d.Format, false);
-                    gpu.CopyFrom(t, sub, to); Com.Release(ref t);
+                    int w = Math.Min(outW, (int)d.W), h = Math.Min(outH, (int)d.H); if (ten) { gpu.EnsureTen(ref to.Y, ref to.C, w & ~1, h & ~1, true); gpu.CopyFrom(t, sub, to.Y); to.Wet = true; } else { gpu.Ensure(ref to.T, w, h, d.Format, false); gpu.CopyFrom(t, sub, to.T); } Com.Release(ref t);
                 }
                 Com.Release(ref dx);
             }
@@ -190,10 +226,10 @@ namespace Klipa
                 IntPtr c; Com.Check(Com.Call(next, 41, &c), "Contiguous"); byte* p; int max, len;
                 if (Com.Call(c, 3, &p, &max, &len) >= 0)
                 {
-                    gpu.Ensure(ref to, outW, outH, Gpu.BGRX, false);
-                    int st = Math.Abs(stride) < outW * 4 ? outW * 4 : Math.Abs(stride);
-                    if (stride < 0) { byte[] flip = new byte[outW * 4 * outH]; fixed (byte* f = flip) { for (int y = 0; y < outH; y++) Buffer.MemoryCopy(p + (long)(outH - 1 - y) * st, f + (long)y * outW * 4, outW * 4, outW * 4); gpu.Upload(to, (IntPtr)f, outW * 4); } }
-                    else if (len >= st * outH) gpu.Upload(to, (IntPtr)p, st);
+                    int one = ten ? 2 : 4, st = Math.Abs(stride) < outW * one ? outW * one : Math.Abs(stride); if (!ten) gpu.Ensure(ref to.T, outW, outH, Gpu.BGRX, false);
+                    if (ten) { if (len >= (long)st * tall * 3 / 2) { gpu.EnsureTen(ref to.Y, ref to.C, outW & ~1, outH & ~1, false); gpu.Upload(to.Y, (IntPtr)p, st); gpu.Upload(to.C, (IntPtr)(p + (long)st * tall), st); to.Wet = true; } }
+                    else if (stride < 0) { byte[] flip = new byte[outW * 4 * outH]; fixed (byte* f = flip) { for (int y = 0; y < outH; y++) Buffer.MemoryCopy(p + (long)(outH - 1 - y) * st, f + (long)y * outW * 4, outW * 4, outW * 4); gpu.Upload(to.T, (IntPtr)f, outW * 4); } }
+                    else if (len >= st * outH) gpu.Upload(to.T, (IntPtr)p, st);
                     Com.Call(c, 4);
                 }
                 Com.Release(ref c);
@@ -201,12 +237,12 @@ namespace Klipa
             Com.Release(ref buf);
         }
         /// <summary>O próximo quadro passa a ser o da tela. Se ele já tinha sido copiado por Ahead, só troca as duas imagens de lugar.</summary>
-        void Show() { if (ahead != null && aheadTime == nextTime) { Tex x = Tex; Tex = ahead; ahead = x; aheadTime = -1; } else Adopt(ref Tex); CurTime = nextTime; }
-        Tex ahead; double aheadTime = -1;
+        void Show() { if (aheadTime == nextTime && aheadTime >= 0) { Pic x = now; now = ahead; ahead = x; aheadTime = -1; } else Adopt(now); CurTime = nextTime; }
+        double aheadTime = -1;
         /// <summary>O quadro que vem depois do que está na tela, e quanto do caminho até ele já passou (0 a 1). Null se não houver, ou se houver um buraco no vídeo.</summary>
         public Tex Ahead(double t, out double part)
         {
-            part = 0; double gap = nextTime - CurTime; if (next == IntPtr.Zero || CurTime < 0 || Tex == null || gap < 0.002 || gap > 0.2) return null; part = Math.Max(0, Math.Min(1, (t - CurTime) / gap)); if (ahead == null || aheadTime != nextTime) { Adopt(ref ahead); aheadTime = nextTime; } return ahead != null && ahead.W == Tex.W && ahead.H == Tex.H ? ahead : null;
+            part = 0; double gap = nextTime - CurTime; Tex cur = Paint(now); if (next == IntPtr.Zero || CurTime < 0 || cur == null || gap < 0.002 || gap > 0.2) return null; part = Math.Max(0, Math.Min(1, (t - CurTime) / gap)); if (aheadTime != nextTime) { Adopt(ahead); aheadTime = nextTime; } Tex a = Paint(ahead); return a != null && a.W == cur.W && a.H == cur.H ? a : null;
         }
 
         void Seek(double t)
@@ -216,16 +252,24 @@ namespace Klipa
             Com.Call(reader, 8, &z, &v); Advance();
         }
 
+        /// <summary>O quadro inteiro mais perto antes de t, sem decodificar o caminho até lá. É o que basta para uma miniatura.</summary>
+        public Tex Key(double t) { Seek(t); if (next == IntPtr.Zero) return null; Show(); return Paint(now); }
         public bool Near(double t) { return CurTime >= 0 && t >= CurTime - 0.05 && t <= CurTime + 1.0; }
 
         /// <summary>Quadro visível em t. "abort" interrompe uma busca longa se já houver outro pedido.</summary>
-        public Tex Frame(double t, Func<bool> abort)
+        public Tex Frame(double t, Func<bool> abort) { Go(t, abort); return Paint(now); }
+        /// <summary>Deixa o quadro de t pronto sem desenhar nada. Pode ser chamado enquanto outra linha de execução usa a placa.</summary>
+        public void Go(double t, Func<bool> abort)
         {
             LastUse = Environment.TickCount;
             if (Dur > 0) t = Math.Min(t, Dur); t = Math.Max(0, t);
             bool back = CurTime >= 0 && t < CurTime - 0.001 && t < lowT - 0.001;
             bool far = !eos && next != IntPtr.Zero && t > nextTime + 1.5;
-            if (back || (CurTime < 0 && t > 1.0) || far) Seek(t);
+            if (back || (CurTime < 0 && t > 1.0) || far)
+            {
+                // Em vídeo de iPhone o Windows às vezes cai no quadro inteiro seguinte, até um segundo depois do pedido. Então volta mais, até cair antes
+                Seek(t); for (double less = 1; t > 0 && (next == IntPtr.Zero || nextTime > t + 0.002) && less < 40; less *= 2) { Seek(t - less); if (less >= t) break; }
+            }
             bool have = CurTime >= 0; int n = 0; if (!have || t >= CurTime - 0.001) lowT = t; 
             while (next != IntPtr.Zero && (nextTime <= t + 0.002 || !have))
             {
@@ -235,20 +279,19 @@ namespace Klipa
                 if (show || (abort != null && (++n % 8) == 0 && abort()))
                 {
                     IntPtr nn = next; double nt = nextTime; next = keep; nextTime = kt; Show(); next = nn; nextTime = nt; keep = Release1(keep);
-                    have = true; if (!show) { return Tex; }
+                    have = true; if (!show) return;
                 }
                 else { Com.Release(ref keep); }
                 if (!more) break;
             }
-            return Tex;
         }
         static IntPtr Release1(IntPtr p) { Com.Release(ref p); return p; }
         void CloseReader() { Com.Release(ref next); Com.Release(ref reader); }
-        public void Dispose() { CloseReader(); if (Tex != null) Tex.Dispose(); Tex = null; if (ahead != null) ahead.Dispose(); ahead = null; }
+        public void Dispose() { CloseReader(); now.Dispose(); ahead.Dispose(); }
     }
 
     /// <summary>Som de qualquer arquivo em 48 kHz estéreo float, na ordem, com busca.</summary>
-    public sealed unsafe class AudioReader : IDisposable
+    public sealed unsafe class AudioReader : IFonte
     {
         public const int Rate = 48000;
         IntPtr reader; float[] buf = new float[0]; int pos, len; bool eos; long frame; // frame = próximo quadro a entregar
@@ -331,16 +374,16 @@ namespace Klipa
         public sealed class Wave { public float[] Peak; public int Count; public bool Done; } // 100 picos por segundo
         static readonly Dictionary<string, Strip> strips = new Dictionary<string, Strip>();
         static readonly Dictionary<string, Wave> waves = new Dictionary<string, Wave>();
-        static readonly Queue<Action> jobs = new Queue<Action>(); static readonly Queue<Action> audioJobs = new Queue<Action>();
+        static readonly Queue<Action> jobs = new Queue<Action>(), covers = new Queue<Action>(), photos = new Queue<Action>(), audioJobs = new Queue<Action>(); /* a capa de cada vídeo passa na frente das miniaturas da linha do tempo */ static Gpu eye;
         static bool on; public static event Action Changed;
 
         static void Start()
         {
             if (on) return; on = true;
-            foreach (Queue<Action> q in new[] { jobs, audioJobs })
+            foreach (Queue<Action> q in new[] { jobs, photos, audioJobs })
             {
                 Queue<Action> mine = q;
-                Thread t = new Thread(delegate () { Com.InitThread(); while (true) { Action a; lock (mine) { while (mine.Count == 0) Monitor.Wait(mine); a = mine.Dequeue(); } try { a(); } catch (Exception e) { Log.Write("prévia", e); } } });
+                Thread t = new Thread(delegate () { Com.InitThread(); while (true) { Action a; lock (mine) { while (mine.Count == 0) if (!Monitor.Wait(mine, 4000) && mine == jobs && eye != null) { eye.Dispose(); eye = null; } a = mine.Dequeue(); } try { a(); } catch (Exception e) { Log.Write("prévia", e); } } });
                 t.IsBackground = true; t.Priority = ThreadPriority.Lowest; t.Start();
             }
         }
@@ -354,47 +397,25 @@ namespace Klipa
                 Strip s; if (strips.TryGetValue(path, out s)) return s;
                 int n = kind == MediaKind.Image ? 1 : Math.Max(1, Math.Min(80, (int)Math.Ceiling(dur / 2)));
                 s = new Strip { Img = new BitmapSource[n], Step = n == 1 ? Math.Max(1, dur) : dur / n }; strips[path] = s;
-                Push(jobs, delegate { try { if (kind == MediaKind.Image) { s.Img[0] = MediaFile.LoadImage(path, 200); } else Grab(path, s); } finally { s.Done = true; Raise(); } }); return s;
+                if (kind == MediaKind.Image) { Push(photos, delegate { try { s.Img[0] = MediaFile.LoadImage(path, 200); } finally { s.Done = true; Raise(); } }); return s; }
+                lock (covers) covers.Enqueue(delegate { Grab(path, s, 0, 1); }); Push(jobs, delegate { try { Covers(); Grab(path, s, 1, n); } finally { s.Done = true; Raise(); } }); return s;
             }
         }
 
-        static void Grab(string path, Strip s)
+        static void Covers() { while (true) { Action a; lock (covers) { if (covers.Count == 0) return; a = covers.Dequeue(); } try { a(); } catch (Exception e) { Log.Write("capa", e); } } }
+        /// <summary>Miniaturas de um vídeo pela placa de vídeo. Pelo processador, um 4K de celular ocupava o PC inteiro.</summary>
+        static void Grab(string path, Strip s, int from, int to)
         {
-            IntPtr a = MF.Attributes(), r; MF.Set(a, G.AdvancedVideo, 1u);
-            int hr = Native.MFCreateSourceReaderFromURL(path, a, out r); Com.Release(ref a); if (hr < 0) return;
+            if (from >= to) return; if (eye == null) eye = new Gpu(IntPtr.Zero, Proxy.Hardware);
             try
             {
-                Com.Call(r, 4, Com.N(MediaFile.AllStreams), Com.N(0)); Com.Call(r, 4, Com.N(MediaFile.FirstVideo), Com.N(1));
-                IntPtr nt; if (Com.Call(r, 5, Com.N(MediaFile.FirstVideo), null, &nt) < 0) return;
-                int w, h; MF.U64(nt, G.FrameSize, out w, out h); int rot = (int)MF.U32(nt, G.Rotation, 0); Com.Release(ref nt);
-                int tw = Math.Max(2, (int)(w * 112.0 / Math.Max(1, Math.Min(w, h))) & ~1), th = Math.Max(2, (int)(h * 112.0 / Math.Max(1, Math.Min(w, h))) & ~1);
-                IntPtr t = MF.MediaType(G.Video, G.RGB32); MF.Set2(t, G.FrameSize, tw, th);
-                hr = Com.Call(r, 7, Com.N(MediaFile.FirstVideo), null, (void*)t); Com.Release(ref t);
-                if (hr < 0) { t = MF.MediaType(G.Video, G.RGB32); hr = Com.Call(r, 7, Com.N(MediaFile.FirstVideo), null, (void*)t); Com.Release(ref t); if (hr < 0) return; }
-                for (int i = 0; i < s.Img.Length; i++)
-                {
-                    PropVariant v = new PropVariant(); v.vt = 20; v.i64 = (long)((i + 0.1) * s.Step * 1e7); Guid z = Guid.Empty; Com.Call(r, 8, &z, &v);
-                    IntPtr smp = IntPtr.Zero; uint idx, fl; long ts;
-                    for (int k = 0; k < 60 && smp == IntPtr.Zero; k++) { if (Com.Call(r, 9, Com.N(MediaFile.FirstVideo), null, &idx, &fl, &ts, &smp) < 0 || (fl & 3) != 0) break; }
-                    if (smp == IntPtr.Zero) continue;
-                    IntPtr ct; Com.Call(r, 6, Com.N(MediaFile.FirstVideo), &ct); int ow, oh; MF.U64(ct, G.FrameSize, out ow, out oh); int st = (int)MF.U32(ct, G.DefaultStride, (uint)ow * 4); int orot = (int)MF.U32(ct, G.Rotation, (uint)rot); Com.Release(ref ct);
-                    IntPtr b; byte* p; int max, len;
-                    if (Com.Call(smp, 41, &b) >= 0)
+                using (VideoReader r = new VideoReader(path, eye, Proxy.Hardware, -112)) for (int i = from; i < to; i++)
                     {
-                        if (Com.Call(b, 3, &p, &max, &len) >= 0)
-                        {
-                            BitmapSource bmp = BitmapSource.Create(ow, oh, 96, 96, PixelFormats.Bgr32, null, (IntPtr)p, len, Math.Abs(st)); Com.Call(b, 4);
-                            TransformGroup g = new TransformGroup(); double kk = 112.0 / Math.Min(ow, oh); if (kk < 0.9) g.Children.Add(new ScaleTransform(kk, kk));
-                            if (st < 0) g.Children.Add(new ScaleTransform(1, -1)); if (orot != 0) g.Children.Add(new RotateTransform(orot));
-                            if (g.Children.Count > 0) bmp = new WriteableBitmap(new TransformedBitmap(bmp, g));
-                            bmp.Freeze(); s.Img[i] = bmp;
-                        }
-                        Com.Release(ref b);
+                        if (i > 0) Covers(); Tex t = r.Key((i + 0.1) * s.Step); if (t == null) continue; BitmapSource b = BitmapSource.Create(t.W, t.H, 96, 96, PixelFormats.Bgr32, null, eye.ReadBack(t), t.W * 4);
+                        TransformGroup g = new TransformGroup(); double k = 112.0 / Math.Min(t.W, t.H); if (k < 0.9) g.Children.Add(new ScaleTransform(k, k)); if (r.Rot != 0) g.Children.Add(new RotateTransform(r.Rot * 90)); if (g.Children.Count > 0) b = new WriteableBitmap(new TransformedBitmap(b, g)); b.Freeze(); s.Img[i] = b; if (i == 0 || i % 6 == 5) Raise();
                     }
-                    Com.Release(ref smp); if (i == 0 || i % 6 == 5) Raise();
-                }
             }
-            finally { Com.Release(ref r); }
+            catch (HResultException) { if (eye != null) eye.Dispose(); eye = null; throw; }
         }
 
         public static Wave GetWave(string path, double dur, int track = 0)

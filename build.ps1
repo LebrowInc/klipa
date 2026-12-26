@@ -4,11 +4,11 @@ param([switch]$SoMotor,[string]$Pasta="dist",[ValidateSet('tudo','editor','recor
 $ErrorActionPreference = 'Stop'
 $raiz = $PSScriptRoot; $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"; $out = Join-Path $raiz $Pasta; New-Item -ItemType Directory -Force $out | Out-Null
 $refs = 'System.dll','System.Core.dll','System.Xaml.dll','System.Web.Extensions.dll','System.Drawing.dll','System.Windows.Forms.dll','WPF\WindowsBase.dll','WPF\PresentationCore.dll','WPF\PresentationFramework.dll' | ForEach-Object { "/r:$fw\$_" }
-$motor = 'Seguro','Interop','Gpu','Model','Gif','Media','Compositor','Audio','Player','Export','Assist','Reverso','Trilhas','Recorder','Music','Sons','Legendas'
+$motor = 'Seguro','Interop','Gpu','Model','Gif','Media','Compositor','Audio','Estudio','Player','Export','Assist','Reverso','Trilhas','Recorder','Music','Sons','Legendas'
 # O reconhecedor de fala usa o executor de redes do próprio Windows. A descrição dele também já vem no Windows.
 $fala = @('Windows.AI','Windows.Foundation','Windows.Storage','Windows.Media','Windows.Graphics' | ForEach-Object { "/r:$env:WINDIR\System32\WinMetadata\$_.winmd" }) + @('System.Runtime','System.Collections','System.Runtime.WindowsRuntime','System.Runtime.InteropServices.WindowsRuntime' | ForEach-Object { "/r:$fw\$_.dll" })
 $listas = @{
-  motor    = $motor + 'Fala','Ouvido','SelfTest','Settings','EngineMain','Clipes','Rastro','Marca'
+  motor    = $motor + 'Fala','Ouvido','Voz','SelfTest','Settings','EngineMain','Clipes','Rastro','Marca'
   recorder = $motor + 'Settings','Teclas','Jogos','Acervo','Aviso','Agente','Rastro','Ui','Marca','Fita','Clipes','RecTela','RecAjustes','RecTest'
   editor   = @(Get-ChildItem "$raiz\src\*.cs" | ForEach-Object BaseName | Where-Object { $_ -notin 'EngineMain','Jogos','Acervo','Aviso','Agente','Fita','RecTela','RecAjustes','RecTest','SelfTest' })
 }
@@ -20,7 +20,7 @@ function Letras($programa, [switch]$Extras) {
 # Os programas da placa de vídeo saem daqui prontos. Compilar na abertura custava 1 a 3 segundos; só refaz o que mudou em shaders.hlsl e em transicoes.
 function Placa {
   $pasta = "$raiz\placa"; $sha = [Security.Cryptography.SHA256]::Create(); New-Item -ItemType Directory -Force $pasta | Out-Null; $fila = @()
-  $desenho = [IO.File]::ReadAllText("$raiz\src\shaders.hlsl"); foreach ($e in 'VS','Copy','Blur','Main','MainX','Menor','Mover','Alisar','Meio','Mistura') { $fila += ,@($e, $e, $(if ($e -eq 'VS') { 'vs_4_0' } else { 'ps_4_0' }), $desenho) }
+  $desenho = [IO.File]::ReadAllText("$raiz\src\shaders.hlsl"); foreach ($e in 'VS','Copy','Blur','Main','MainX','Menor','Mover','Alisar','Meio','Mistura','Dez') { $fila += ,@($e, $e, $(if ($e -eq 'VS') { 'vs_4_0' } else { 'ps_4_0' }), $desenho) }
   $base = [IO.File]::ReadAllText("$raiz\src\transicoes\_base.hlsl"); foreach ($t in Get-ChildItem "$raiz\src\transicoes\*.hlsl") { if ($t.BaseName -ne '_base') { $fila += ,@("T_$($t.BaseName)", 'T', 'ps_4_0', ($base + [IO.File]::ReadAllText($t.FullName))) } }
   foreach ($f in $fila) {
     $texto = [Text.Encoding]::UTF8.GetBytes($f[3]); $marca = [BitConverter]::ToString($sha.ComputeHash($texto)); $bin = "$pasta\$($f[0]).bin"; $sinal = "$pasta\$($f[0]).marca"; if ((Test-Path $bin) -and (Test-Path $sinal) -and [IO.File]::ReadAllText($sinal) -eq $marca) { continue }
@@ -42,7 +42,9 @@ function Licencas {
   & $fim "KLIPA`n`nCopyright (C) 2026 LebrowInc`nPrograma livre, sob a GNU General Public License, versão 3. Vem sem garantia. O texto completo está no fim.`nCódigo: https://github.com/LebrowInc/klipa"
   & $fim "$r`nO QUE O KLIPA USA DE OUTRAS PESSOAS`n$r`n`nTudo aqui é livre para usar em qualquer vídeo, inclusive para ganhar dinheiro."
   & $fim "$r`nMÚSICAS, em domínio público (CC0 1.0)`n$r`n`n$(& $ler "$raiz\musicas\DE-ONDE-VIERAM.txt")"
+  & $fim "$r`nEFEITOS SONOROS, em domínio público (CC0 1.0), pelo acervo FSD50K (CC BY 4.0)`n$r`n`n$(& $ler "$raiz\sons\DE-ONDE-VIERAM.txt")"
   & $fim "$r`nTRANSIÇÕES: gl-transitions, https://gl-transitions.com`n$r`n`n$(& $ler "$raiz\src\transicoes\LICENCA.txt")"
+  & $fim "$r`nREDE QUE SEPARA A VOZ: DeepFilterNet3`n$r`n`n$(& $ler "$raiz\voz\DE-ONDE-VEIO.txt")"
   & $fim "$r`nRECONHECEDOR DE FALA: Parakeet TDT 0.6B v3, da NVIDIA`n$r`n`nNão vem com o Klipa: só é baixado se a pessoa aceitar, para as legendas automáticas.`nLicença: Creative Commons Atribuição 4.0 Internacional, https://creativecommons.org/licenses/by/4.0/`nOriginal: https://huggingface.co/nvidia/parakeet-tdt-0.6b-v3`nConversão para ONNX usada como partida: https://huggingface.co/istupakov/parakeet-tdt-0.6b-v3-onnx`nO que o Klipa mudou: os números da rede foram arredondados para 5 bits e postos em outro formato de arquivo. O treino é o mesmo.`nA NVIDIA não participa do Klipa nem o recomenda."
   $ofl = @(Get-ChildItem "$raiz\fontes\OFL-*.txt") + @(Get-ChildItem "$raiz\fontes\extras\OFL-*.txt"); $corpo = ''; $nomes = foreach ($f in $ofl) { $x = & $ler $f.FullName; $k = $x.IndexOf('This Font Software is licensed'); $corpo = $x.Substring($k); $f.BaseName.Substring(4) + ': ' + (($x.Substring(0, $k).Trim() -split "`n" | ForEach-Object Trim) -join ' ') }
   & $fim "$r`nLETRAS, sob a SIL Open Font License 1.1`n$r`n`n$($nomes -join "`n")`n`n$corpo"
@@ -52,8 +54,10 @@ function Licencas {
 }
 function Cara($ico) { "/win32manifest:$raiz\src\app.manifest","/win32icon:$raiz\src\$ico","/resource:$raiz\src\Theme.xaml,Theme.xaml","/resource:$raiz\src\$ico,klipa.ico" }
 $musicas = Get-ChildItem "$raiz\musicas\*.m4a" | ForEach-Object { "/resource:$($_.FullName),musica/$($_.Name)" }
-if ($SoMotor) { Compila 'motor-teste.exe' $listas.motor ($musicas + $fala); return }
-if ($So -ne 'recorder') { Compila 'Klipa Editor.exe' $listas.editor ((Cara 'klipa.ico') + (Letras 'Klipa Editor' -Extras) + $musicas + $fala + (Licencas)) }
+$sons = @(Get-ChildItem "$raiz\sons\*.m4a") + @(Get-Item "$raiz\sons\efeitos.txt") | ForEach-Object { "/resource:$($_.FullName),som/$($_.Name)" }
+$voz = "/resource:$raiz\voz\voz.bin,voz.bin"
+if ($SoMotor) { Compila 'motor-teste.exe' $listas.motor ($musicas + $sons + $fala + $voz); return }
+if ($So -ne 'recorder') { Compila 'Klipa Editor.exe' $listas.editor ((Cara 'klipa.ico') + (Letras 'Klipa Editor' -Extras) + $musicas + $sons + $fala + $voz + (Licencas)) }
 if ($So -ne 'editor') { Compila 'Klipa Recorder.exe' $listas.recorder ((Cara 'recorder.ico') + (Letras 'Klipa Recorder')) }
 if ($So -eq 'tudo') {
   # Os três saem do mesmo código. Quem remove vai sem programa dentro, para ficar pequeno, e é guardado com o nome do programa que ele remove.

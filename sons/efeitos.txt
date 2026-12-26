@@ -1,0 +1,244 @@
+# Os efeitos sonoros do Klipa: tipo | nome | arquivo (vazio: o Klipa fabrica) | segundos | forma da onda | palavras da busca. O som com * dá o rosto do tipo.
+Passagens|Whoosh curto|whoosh-curto|0.27|124339eafe7a863232211122111101000000|transição passagem swoosh swish corte
+Passagens|*Whoosh longo|whoosh-longo|0.93|212333358bef865554433222232211110000|transição passagem swoosh swish corte
+Passagens|Whoosh de cinema|whoosh-de-cinema|0.28|0039dff98654333321111000000000000000|transição passagem swoosh swish corte
+Passagens|Whoosh seco|whoosh-seco|0.26|0134cfc44222111111111000000000000000|transição passagem swoosh swish corte
+Passagens|Whoosh grave|whoosh-grave|0.59|0578accefab8865543332211111110000000|transição passagem swoosh swish corte
+Passagens|Whoosh de ar|whoosh-de-ar|0.52|12225dedfa85543323222222111111100000|transição passagem swoosh swish corte
+Passagens|Vento rápido||0.58|011234579cdffedca9764332211111100000|whoosh transição passagem swoosh swish corte
+Passagens|Vento longo||1.30|0111234569adefffdcb98654332211110000|whoosh transição passagem swoosh swish corte
+Passagens|Sopro grave||1.46|11234568bddedfeebba98754332211110000|whoosh transição passagem swoosh swish corte
+Passagens|Passou perto||1.72|12234456789adffeca865433222221111000|whoosh transição passagem swoosh swish corte
+Passagens|Whoosh de espada|whoosh-de-espada|0.38|12569cf73332111111110111100000000000|transição passagem swoosh swish corte
+Passagens|Whoosh de vara|whoosh-de-vara|0.59|2bf888665543443332221111111110000000|transição passagem swoosh swish corte
+Passagens|Whoosh de chicote|whoosh-de-chicote|0.59|1346afba9775444565765433322211110000|transição passagem swoosh swish corte
+Passagens|Chicotada||0.45|0011112335578899f8654322111111100000|whoosh whip transição passagem swoosh swish corte
+Passagens|Whoosh de pano|whoosh-de-pano|0.55|1222238effdb979cb6654333322111110000|transição passagem swoosh swish corte
+Passagens|Whoosh de desenho|whoosh-de-desenho|2.34|d60b90c602e931f601e702e913f722d30530|transição passagem swoosh swish corte
+Passagens|Rebobinar||1.06|6beedeeeeeeeeeeeeeefffeefefffeb86110|fita voltar rewind transição passagem swoosh swish corte
+Passagens|Disco voltando|disco-voltando|0.73|59cacbbfcdfecfddeddfddaddbc952000000|rewind vinil dj transição passagem swoosh swish corte
+Passagens|Papel rasgando|papel-rasgando|4.16|f001b72165ec0000003886797aa987633230|transição passagem swoosh swish corte
+Passagens|Fita adesiva|fita-adesiva|2.51|428fc9a3a9aa853b73222dd9484321112110|transição passagem swoosh swish corte
+Cinema|Braam||3.48|efeddcbbbaa9997776665443221111100000|inception grave metal trailer cinematográfico filme suspense tensão
+Cinema|Braam longo||5.18|fecccbbbaaaa999988877766544332110000|inception grave metal trailer cinematográfico filme suspense tensão
+Cinema|Batida de trailer||4.83|fedccba98776544333222211111111000000|boom impacto trailer cinematográfico filme suspense tensão
+Cinema|Batida de cinema||3.85|ffeccb988766544433222221111111110000|boom impacto trailer cinematográfico filme suspense tensão
+Cinema|*Subida com batida||7.00|001111122334dfedba976543322211111000|riser drop boom trailer cinematográfico filme suspense tensão
+Cinema|Batida ao contrário||2.21|122344455566677788899aaabbccccdceefd|reverso reverse trailer cinematográfico filme suspense tensão
+Cinema|Estrondo grave|estrondo-grave|3.23|8ffcdb9b9777665544453322221111111111|boom trailer cinematográfico filme suspense tensão
+Cinema|Subida||2.90|112222333444566789aacddff53221111000|riser trailer cinematográfico filme suspense tensão
+Cinema|Subida longa||5.41|1122222233344455667889abbcdeff421100|riser trailer cinematográfico filme suspense tensão
+Cinema|Sucção||1.21|111112222223333444556677899abcdef410|reverso trailer cinematográfico filme suspense tensão
+Cinema|Descida||2.76|edcefbbaabc9877665566665433222111000|downer trailer cinematográfico filme suspense tensão
+Cinema|Queda de grave||2.60|fffeeedddcccbaaa99988777766655555444|sub drop 808 trailer cinematográfico filme suspense tensão
+Cinema|Tensão de fundo||12.46|3579bceeffedccdeeeedcdcccb9875321100|drone terror medo trailer cinematográfico filme suspense tensão
+Cinema|Susto||2.79|fecba9888777777777765322211111000000|jumpscare terror medo trailer cinematográfico filme suspense tensão
+Cinema|Coração||1.63|fc9754c95321100000003fc9756c85321100|batimento tensão trailer cinematográfico filme suspense tensão
+Cinema|Respiração tensa|respiracao-tensa|4.87|100039feca97653120001bda643300000000|trailer cinematográfico filme suspense tensão
+Cinema|Tambor de guerra|tambor-de-guerra|2.52|8feebca8aaa7766544433322222221111110|épico trailer cinematográfico filme suspense tensão
+Cinema|Tímpano|timpano|3.64|9edfdc9aa777897566765555432222222110|épico orquestra trailer cinematográfico filme suspense tensão
+Cinema|Gongo|gongo|11.00|fffecba98776666555554444444444333331|trailer cinematográfico filme suspense tensão
+Cinema|Gongo pequeno|gongo-pequeno|2.28|efcbaa987765544332222222211111111110|trailer cinematográfico filme suspense tensão
+Cinema|Prato crescendo|prato-crescendo|3.40|4456abbddfeccb9887655444333322222110|orquestra trailer cinematográfico filme suspense tensão
+Cinema|Prato longo|prato-longo|8.40|33245689999accfefd976443222211111111|orquestra trailer cinematográfico filme suspense tensão
+Cinema|Rufar de tambor|rufar-de-tambor|6.75|d7877777777777777777776676ff74221111|expectativa circo caixa trailer cinematográfico filme suspense tensão
+Cinema|Sino de igreja|sino-de-igreja|12.00|bc8cafc9cb8d8ddaec9bbcfabb9d98fc8a52|trailer cinematográfico filme suspense tensão
+Cinema|Trovão seco|trovao-seco|12.00|9fc876798ba7774597663343333433443331|raio trailer cinematográfico filme suspense tensão
+Impactos|Batida||1.10|fedbba988765544333222221111111110000|batida pancada hit
+Impactos|Soco||0.30|fefedba88877765544333222221111111100|batida pancada hit
+Impactos|Soco de boxe|soco-de-boxe|0.59|5daacefde622111100101000000010000000|batida pancada hit
+Impactos|Soco de kung fu|soco-de-kung-fu|0.42|1245465664533ef852222111110000000000|batida pancada hit
+Impactos|Soco na porta|soco-na-porta|1.02|29ccbbcecfdefefb97653321110000110000|batida pancada hit
+Impactos|Tapa|tapa|0.67|33efda78a658754323659434411121000000|palmada batida pancada hit
+Impactos|Queda no chão|queda-no-chao|0.64|12dfa5444332222211118654322211111110|batida pancada hit
+Impactos|Tábua caindo|tabua-caindo|1.87|afb997654332221111111111111111110100|batida pancada hit
+Impactos|Metal||3.57|fda999886434544322222211111111011110|batida pancada hit
+Impactos|*Pancada no metal|pancada-no-metal|1.25|fdb976654433333222221111111111111100|batida pancada hit
+Impactos|Martelo na bigorna|martelo-na-bigorna|4.09|fd742111000000000000aeb9765432221111|batida pancada hit
+Impactos|Vidro quebrando|vidro-quebrando|1.44|332cefdeedddddcdcaa57984326852100010|estilhaço batida pancada hit
+Impactos|Garrafa quebrando|garrafa-quebrando|2.28|d66463223314110000001f84454322211100|vidro batida pancada hit
+Impactos|Galho quebrando|galho-quebrando|1.00|4211f2111111111111111100110001110010|madeira osso batida pancada hit
+Impactos|Gelo estalando|gelo-estalando|2.96|33421711117f111111132261626111122161|batida pancada hit
+Impactos|Explosão||2.78|feddcba98876655444333222222111110000|bomba batida pancada hit
+Impactos|Explosão forte|explosao-forte|2.63|6ccecddcdddeeeeeeeddfecfcdbaa8653210|bomba batida pancada hit
+Impactos|Rojão|rojao|1.43|9feea9876555433332222222211122122211|bomba foguete batida pancada hit
+Impactos|Fogos de artifício|fogos-de-artificio|9.41|3111f6323222211111111111111111111111|ano novo festa batida pancada hit
+Impactos|Fogos ao longe|fogos-ao-longe|15.00|733c67433d7433f63332332222222123e632|ano novo festa batida pancada hit
+Impactos|Tiro|tiro|2.63|fa6887644332222322122222122223221111|arma pistola batida pancada hit
+Impactos|Tiro ao longe|tiro-ao-longe|1.48|f87642224222221111111111111111111110|arma batida pancada hit
+Impactos|Rajada de tiros|rajada-de-tiros|2.00|45f5f7f9eaebd621000a2a2a3a2a2a2a1100|arma metralhadora batida pancada hit
+Impactos|Bala no metal|bala-no-metal|0.86|feddbcbba988654332221111111111111000|arma ricochete batida pancada hit
+Natureza|Chuva leve|chuva-leve|18.00|89aabbedbcfcedfbabbcbbbcaaabadab9873|ambiente fundo
+Natureza|Chuva forte|chuva-forte|7.57|8ddcccddddddeffddccccccddedcccdca852|ambiente fundo
+Natureza|Chuva na janela|chuva-na-janela|13.07|8b99a9b99acadcbacdcbcabcbcccdcccfa52|ambiente fundo
+Natureza|Chuva no telhado|chuva-no-telhado|18.00|99eba9dbaa9aaaaa9afaabbbbedcbdceccb4|ambiente fundo
+Natureza|Trovoada|trovoada|20.00|26fb89b897ab9a8554344333237322222221|trovão raio tempestade ambiente fundo
+Natureza|Trovão longe|trovao-longe|15.10|56efe33345b736c753113578943111111111|raio tempestade ambiente fundo
+Natureza|Vento forte|vento-forte|8.12|48ba8accfdca98ceb8678aa997aa88676642|ambiente fundo
+Natureza|Vento assobiando|vento-assobiando|14.07|9fde632222224ba3223322248d72115efc54|ambiente fundo
+Natureza|Folhas ao vento|folhas-ao-vento|12.21|757c67adf777666566555565676776865676|ambiente fundo
+Natureza|Ondas do mar|ondas-do-mar|20.00|aacecbbccba99aabbbaa9cdccaaabffebdb5|praia ambiente fundo
+Natureza|*Ondas nas pedras|ondas-nas-pedras|13.82|59cfb556889a644332253366653346dfd963|praia ambiente fundo
+Natureza|Mar calmo|mar-calmo|20.00|77778fddaac867789aedb977898789dca876|praia ondas ambiente fundo
+Natureza|Riacho|riacho|6.97|7bcbfdddcccddcbfcdbccdddddbdfddcdda5|água ambiente fundo
+Natureza|Rio|rio|16.00|dffefefeeeeeeeeeeffffffeeeeeeffefeb4|água ambiente fundo
+Natureza|Cachoeira|cachoeira|14.04|ceffffffffeeeddeeffffedddddddddddc93|água ambiente fundo
+Natureza|Gota|gota|0.39|12322b3325fb77643327c422100000000000|água pingo ambiente fundo
+Natureza|Mergulho|mergulho|0.48|16211257426df54332233225321000000000|água splash ambiente fundo
+Natureza|Água espirrando|agua-espirrando|0.85|3b42f7434323164774314324952494200000|splash ambiente fundo
+Natureza|Fogueira|fogueira|16.00|a33485445334443333333536f94347543932|fogo lareira ambiente fundo
+Natureza|Fogo estalando|fogo-estalando|2.43|24c4f742258465296b634243336d43674410|ambiente fundo
+Natureza|Passarinhos|passarinhos|12.50|f700011111112214f101111111210ffb0000|pássaro ave manhã ambiente fundo
+Natureza|Floresta|floresta|20.00|799ceedccaa9888ed9fa899faffedaeb9bb9|pássaro mata ambiente fundo
+Natureza|Grilo|grilo|10.00|e11ad1dbad1db1f1f1e91db4f1db14e4e12e|silêncio constrangedor noite ambiente fundo
+Natureza|Noite com grilos|noite-com-grilos|18.00|fdeeedddeeefffededeededeeeedeeeeeec5|ambiente fundo
+Natureza|Sapo|sapo|5.28|bf2100000000000000000af310000001cf21|ambiente fundo
+Natureza|Lagoa com sapos|lagoa-com-sapos|18.00|ca9dd97ae87ec9dce9fb48a98a8b67aa7874|ambiente fundo
+Natureza|Gaivotas|gaivotas|14.61|4555566697796f8ac7e95ca5795675556553|praia ave ambiente fundo
+Animais|Cachorro latindo|cachorro-latindo|0.90|5fdbb9997543334bcbda8865332111100000|bicho
+Animais|Cachorro rosnando|cachorro-rosnando|6.35|2223334225644576310003475222059fec42|bicho
+Animais|Fera rosnando|fera-rosnando|10.13|57a79ce378bb85454558ef3549e9968967b3|monstro leão cachorro bicho
+Animais|Uivo|uivo|3.21|33355aedfd95332111111111111111111110|lobo cachorro bicho
+Animais|Gato miando|gato-miando|0.81|123468999bceefffeecbb898977765542110|bicho
+Animais|Gato reclamando|gato-reclamando|3.84|26788776500005bcb9abcc610025cefefc30|bicho
+Animais|Gato ronronando|gato-ronronando|7.79|68658d8775586789da9dfc8a967667667762|bicho
+Animais|Galo|galo|2.17|8a944cd79dfeb87765548766544344332100|bicho
+Animais|Cavalo relinchando|cavalo-relinchando|3.59|2478cffdddfeccddd87421ca79a8429c9611|bicho
+Animais|Cavalo bufando|cavalo-bufando|0.85|36788889bcdfca8764310011111111100000|bicho
+Animais|Cavalo galopando|cavalo-galopando|11.42|b9bcc9cd8dd8db9ab9fb9cc9db9dd6c68753|bicho
+Animais|Cavalo andando|cavalo-andando|12.00|2222234445466a7dd88bba8f86a8886b5756|bicho
+Animais|Ovelhas|ovelhas|8.81|57869851377569a873efceba737637aa8541|bicho
+Animais|Cabra|cabra|0.93|3531145125725fc35db26d726a4245311110|bicho
+Animais|*Corvo|corvo|5.52|21aa4ac72eb4ce816c821bb4119f6210e931|ave terror bicho
+Animais|Abelha|abelha|2.37|33457973343684235789ffa7555544332210|bicho
+Pessoas|Aplausos|aplausos|7.57|3666bbdcefefefeffeeeececdcbcaa886752|palmas plateia gente voz
+Pessoas|Aplausos discretos|aplausos-discretos|9.27|3458bedddedefffdeebacbb99bb978787431|palmas plateia gente voz
+Pessoas|Torcida|torcida|9.34|7edeefeadbbacddca89a8877666654110000|gol estádio grito comemoração gente voz
+Pessoas|Torcida vibrando|torcida-vibrando|7.12|16bacfdaabceedebbaaaa88a767754333332|gol estádio grito comemoração gente voz
+Pessoas|Amigos comemorando|amigos-comemorando|2.01|4cffeeeeeefeeeeededddaaccaa996421110|gol grito gente voz
+Pessoas|Plateia surpresa|plateia-surpresa|1.25|38788799ccdcfeeeddbb9855443322110000|choque oh gente voz
+Pessoas|Risada de plateia|risada-de-plateia|6.47|8fda9baaaa899bbbb9aaabc9932676994551|gente voz
+Pessoas|Risada de grupo|risada-de-grupo|4.57|2347bcafc686874535334332223221221210|gente voz
+Pessoas|Risada|risada|3.18|6cdc386f6d967b6463586657be64a89a5951|gente voz
+Pessoas|Risada boba|risada-boba|1.18|49abdefc53345555bb5568b3343333674331|gente voz
+Pessoas|*Risada malvada|risada-malvada|2.71|4384677989bbfbfcceceadab9b7857444210|vilão gente voz
+Pessoas|Conversa ao fundo|conversa-ao-fundo|18.83|9fcadcdcceeeedeeecddcdddcdcddcccddc5|restaurante multidão murmúrio gente voz
+Pessoas|Suspiro|suspiro|2.00|4cfffdcca987887666555544432222221110|gente voz
+Pessoas|Tosse|tosse|1.05|afbaba8a98a63211110dddeeecdda7532110|gente voz
+Pessoas|Espirro|espirro|0.51|14dfc9778777755544221111111000000000|gente voz
+Pessoas|Estalar de dedos|estalar-de-dedos|0.23|cfeaa9655433222211111111111111111100|gente voz
+Pessoas|Mastigando|mastigando|6.34|2e921d4182533f3851622613224133221231|comendo gente voz
+Pessoas|Mordida crocante|mordida-crocante|1.68|136faa731233233447521134323355521000|batata comendo gente voz
+Pessoas|Bebendo|bebendo|4.47|33700010100111942f3a1121010110003861|gente voz
+Pessoas|Passos na madeira|passos-na-madeira|8.77|233b2873f84c396243562853728622311111|gente voz
+Pessoas|Passos na terra|passos-na-terra|5.47|d74100787410cc65201ac4100be62009af91|gente voz
+Pessoas|Passos no cascalho|passos-no-cascalho|8.04|482a5493784f4596a75a4964b4ba3a626411|gente voz
+Pessoas|Passos na neve|passos-na-neve|9.53|87a6c5b38b685b3cda9bcce9ddfaeaa8d592|gente voz
+Pessoas|Passos nas folhas|passos-nas-folhas|9.08|99786a6d9facd8c7d6a7a87a87b7b75b6531|gente voz
+Pessoas|Correndo|correndo|6.00|b3b192c2a3f7972d2a2e3a629293b7291911|gente voz
+Pessoas|Subindo a escada|subindo-a-escada|2.73|4427b326d43ea4f73a52e83b62aa39523b31|gente voz
+Objetos|Porta fechando|porta-fechando|0.77|2843332fca86563644332222211111100000|
+Objetos|Porta batendo|porta-batendo|0.61|157efa777575653443233331221122112210|
+Objetos|Porta pesada|porta-pesada|0.85|5333333f9775544332212111111111100000|
+Objetos|Porta de correr|porta-de-correr|5.56|8665633222222222222235569efaa4322210|
+Objetos|Porta de elevador|porta-de-elevador|5.83|35433443547769cdeffecba7544444432111|
+Objetos|Rangido|rangido|0.57|221118c67425689af8887422111111000000|porta terror
+Objetos|Batendo na porta|batendo-na-porta|0.97|7ffb78434322221211111111111111110000|
+Objetos|Campainha|campainha|6.24|effedcba9987766555444333332222211111|
+Objetos|Campainha antiga|campainha-antiga|1.30|2deeefdffdfeeeb743322111111111111110|
+Objetos|*Chaves|chaves|5.18|58fbd7553b8ad54354433243323322011112|
+Objetos|Chaves caindo|chaves-caindo|0.77|17656db96543aace94212244ffb542100000|
+Objetos|Gaveta|gaveta|4.87|822479b931111001113211264975443f4111|
+Objetos|Zíper|ziper|4.59|222345542123f91111111111122453ee5221|
+Objetos|Moedas|moedas|0.74|233552121121221a7cd9faabbaad87432100|dinheiro
+Objetos|Moeda caindo|moeda-caindo|0.55|0f9632111000000000000000001110000000|dinheiro
+Objetos|Moeda girando|moeda-girando|2.43|1bc5c6bdaacacceeccbcbebccdbddebf8210|dinheiro
+Objetos|Cara ou coroa|cara-ou-coroa|1.40|efabbacbdba777666677aa98621111111000|moeda dinheiro
+Objetos|Foto|foto|0.42|1335b8f538c22111114f3467889887764210|câmera clique
+Objetos|Câmera antiga|camera-antiga|2.81|9fec9202cdea81000000000000000aeda810|foto
+Objetos|Teclado|teclado|9.00|557977846887877b649bf534466966777971|digitando computador
+Objetos|Tecla|tecla|0.27|3fa542221111233211110000000000000000|teclado
+Objetos|Clique de mouse|clique-de-mouse|0.19|11116f765554332222221114422222111100|computador
+Objetos|Máquina de escrever|maquina-de-escrever|9.00|fdcd8c7c4d081bce611693b60eda5ac32820|digitando
+Objetos|Giz na lousa|giz-na-lousa|6.11|d6ff72995619765100a959be6a93b4b86e41|
+Objetos|Canetão no quadro|canetao-no-quadro|8.00|5722475787222222277aeefbba8622222222|
+Objetos|Tesoura|tesoura|5.82|69e96521169fca94111479a91111178ab211|
+Objetos|Papel amassando|papel-amassando|0.63|45af834b58d455754533325793b433211110|
+Objetos|Plástico amassando|plastico-amassando|6.00|331111117f72123111111176411111111100|
+Objetos|Relógio de parede|relogio-de-parede|10.00|9e9f8d59e9e39f9e9f6afad49e9e9e69e9c2|tique tempo
+Objetos|Despertador antigo|despertador-antigo|8.03|9ccccdcccddeedfeedeecdccddceddedeeb4|relógio alarme
+Objetos|Despertador digital|despertador-digital|3.93|7ea1efe1bffc1eff59ffc1dff84ffd1cda50|relógio alarme
+Objetos|Telefone tocando|telefone-tocando|11.33|cfeedeb432221111110eedffed6422211111|ligação
+Objetos|Telefone antigo|telefone-antigo|12.00|cdeea6bc7cd7543322ccfd94cb7ca6432221|ligação tocando
+Objetos|Discando|discando|8.13|8f13a66612356655100222856664033a5664|telefone
+Objetos|Bipe de recado|bipe-de-recado|2.72|d110000000000100000cffffffffffffd110|secretária eletrônica telefone
+Objetos|Isqueiro|isqueiro|1.06|2bfa64332222222222222222222211310000|
+Objetos|Isqueiro de metal|isqueiro-de-metal|1.17|933f64311111101111111100101011101000|
+Objetos|Fósforo|fosforo|2.62|fa2222333333433211111111111111111120|
+Objetos|Balão estourando|balao-estourando|0.29|01f322111111111111111000000000000000|pop
+Objetos|Disco arranhando|disco-arranhando|1.36|33343333345116fa98678bdc433222111110|scratch vinil dj
+Objetos|Furadeira|furadeira|9.82|6dcdddccddcbcccefeeddebcdeeedddbdd72|
+Objetos|Serrote|serrote|6.35|4a669687a9bfe9b9d8cbd7d8e9cecbbd9b73|
+Objetos|Motosserra|motosserra|10.00|abdddcbdfddccddddddddedeedeeeeedda62|
+Casa|Copos brindando|copos-brindando|4.09|2497432216e754327596bccd6a84a5f93521|saúde festa cozinha comida
+Casa|Taça|taca|1.18|afc976544322222222222111111111111110|cozinha comida
+Casa|Servindo bebida|servindo-bebida|2.34|5266fcedcdaaca5563234523231111133110|cozinha comida
+Casa|Colher na xícara|colher-na-xicara|1.75|d411111411111ffc66433332111111111100|cozinha comida
+Casa|*Talheres|talheres|5.11|32003c82362120f71001007a344220316211|cozinha comida
+Casa|Gaveta de talheres|gaveta-de-talheres|1.04|6f9764332221111211111111111111111110|cozinha comida
+Casa|Fritura|fritura|12.00|99ba9f9aaaaabac9a9c99a99899aa9aa9985|cozinha comida
+Casa|Água fervendo|agua-fervendo|11.92|deeedefdcddddedddedddddddddfeddeeec6|cozinha comida
+Casa|Chaleira|chaleira|12.00|6bddefededededeeeeedddedddccddccb962|cozinha comida
+Casa|Torneira|torneira|9.00|5acdbbcccba988998889bccdeffedabba852|cozinha comida
+Casa|Torneira pingando|torneira-pingando|12.23|f2222aa2222d32222d22222522222c22222e|cozinha comida
+Casa|Descarga|descarga|9.36|fc8cddcbbbaaaaa999a99899998968755532|cozinha comida
+Cidade|*Carro passando|carro-passando|8.00|1222222333345568befb8643333222222211|rua veículo
+Cidade|Carro ligando|carro-ligando|2.10|4322222249d6fab998abdcaabbabcbb98631|rua veículo
+Cidade|Carro que não pega|carro-que-nao-pega|9.36|edeefeededeeefefeeeedfefeefefefedec4|rua veículo
+Cidade|Acelerando|acelerando|3.65|22233455445566889988889a9abbdeffda62|carro motor rua veículo
+Cidade|Arrancada|arrancada|7.74|2348a9cffdba867765433433333321111111|carro motor rua veículo
+Cidade|Buzina|buzina|0.84|6dffffea7865332222223333343332222110|rua veículo
+Cidade|Porta do carro|porta-do-carro|1.37|1322122224df643222211121122222221100|rua veículo
+Cidade|Moto|moto|10.22|122234347adff98655544443322221122211|rua veículo
+Cidade|Moto de corrida|moto-de-corrida|12.00|55667addb9aefeba779bccbcccbaa9999962|rua veículo
+Cidade|Trânsito|transito|15.00|8aa9977665656788abeffc988ab976666752|rua veículo
+Cidade|Rua movimentada|rua-movimentada|18.00|aadccdcbbbbcdeeddecccbcccdddccccffb4|rua veículo
+Cidade|Sirene de polícia|sirene-de-policia|9.18|bffdcc986554332222221111111111111111|viatura rua veículo
+Cidade|Ambulância|ambulancia|14.00|47acddeffffeeeeeefeeedeeedccdcccba73|sirene rua veículo
+Cidade|Cancela do trem|cancela-do-trem|10.00|7abbcbcbecdcdcddccbcaa8cbdddddfdd972|rua veículo
+Cidade|Trem passando|trem-passando|16.00|22233568beeddeeddefeeddda87654443332|rua veículo
+Cidade|Estação de metrô|estacao-de-metro|14.00|cfceeccffb8988789888889a99999a987b73|rua veículo
+Cidade|Avião|aviao|14.00|112334444567789bcffd9865544443333332|rua veículo
+Cidade|Caça decolando|caca-decolando|14.00|12234677ba98bbbccffcba87966645422221|avião rua veículo
+Cidade|Helicóptero|helicoptero|12.00|abccddedcdedfefecdfeecdeefeeeecedb83|rua veículo
+Cidade|Bicicleta|bicicleta|10.00|5f888b89a89999a78989a89a899aa9aa9a94|rua veículo
+Cidade|Sino de bicicleta|sino-de-bicicleta|1.10|cf8534323232221212111111111111011110|rua veículo
+Cidade|Britadeira|britadeira|8.77|6bcdabefddeeeeeefeeefdfcdcdcdcb97421|obra rua veículo
+Cidade|Obra|obra|10.54|479bbcbfedddddddffddddddcbbba9988653|construção rua veículo
+Jogo|Moeda de jogo||1.07|eaefdcba9877665544433322222211111111|coin ponto game videogame 8 bits retrô
+Jogo|Pulo||0.31|effffffffffeffffffffffedba8752110000|game videogame 8 bits retrô
+Jogo|Escolha||0.42|db97fdca9876554333322222111111000000|game videogame 8 bits retrô
+Jogo|Poder extra||1.62|dddecedddfecba9876554433322222111111|power up game videogame 8 bits retrô
+Jogo|*Subiu de nível||2.71|efffeffdba98776554443332222211111111|level up game videogame 8 bits retrô
+Jogo|Vitória||3.54|cbbacdcbfdcba98765544433322221111111|ganhou game videogame 8 bits retrô
+Jogo|Fim de jogo||3.56|e9eaeadbcccfdca987655443332222111111|game over perdeu game videogame 8 bits retrô
+Jogo|Laser||0.41|febab8a78676564554443332232222000000|tiro game videogame 8 bits retrô
+Jogo|Explosão de jogo||0.85|fecbba998876655544444333322222222111|game videogame 8 bits retrô
+Avisos|Clique||0.06|ffcb98765433332222111111111100000000|botão notificação alerta toque interface
+Avisos|Estalo||0.17|ffdcba987665444333222221111111110000|pop notificação alerta toque interface
+Avisos|Bolha||0.35|fedba8866ca9876554433222211111110000|pop notificação alerta toque interface
+Avisos|Notificação||0.87|edbdfdcba987665543332222211111111000|notificação alerta toque interface
+Avisos|Mensagem||0.74|ecaeecdfdca9876554433322221111111100|notificação alerta toque interface
+Avisos|Aviso||1.07|edcdfdbaa987665443332222111111111000|notificação alerta toque interface
+Avisos|Certo||0.96|ecbeecdfecb9877654433322221111111100|acertou correto notificação alerta toque interface
+Avisos|Errado||0.88|eca8654fedba987654433222111100000100|errou notificação alerta toque interface
+Avisos|Campainha de erro||1.16|effeeeddddcccbbbcccddddeeefff7211000|errou buzina notificação alerta toque interface
+Avisos|*Contagem||3.69|fa00000009f30000000ce10000000dffffd1|3 2 1 cronômetro notificação alerta toque interface
+Avisos|Bipe||1.00|effffffffffffffffffffffffffffffffffc|censura palavrão notificação alerta toque interface
+Avisos|Sino||5.00|fca888876544443322222221111111111111|notificação alerta toque interface
+Digital|*Falha digital||0.64|00cf3bcaa987c555557ca11ef11777111000|glitch tecnologia glitch erro computador
+Digital|Estática||1.41|cdfdcebaabddcbccebcacbcbadfecbdacba8|tv chiado tecnologia glitch erro computador
+Digital|Sintonizando rádio||3.40|bfecceecceecbdfccdedcefcedccbdedcec6|estação chiado tecnologia glitch erro computador
+Digital|Varredura||1.89|8eefecdc9987677789accdfeee5222111000|scanner tecnologia glitch erro computador
+Digital|Ligar||1.25|ddfdeeddccbbaaaabaaaabba741111110000|tecnologia glitch erro computador
+Digital|Desligar||1.56|ffddcccccdecdcccccccbdcdbfba51111000|tecnologia glitch erro computador

@@ -28,7 +28,7 @@ using Microsoft.Win32;
 #endif
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 [assembly: AssemblyProduct("Klipa")]
-[assembly: AssemblyVersion("0.10.0.0")]
+[assembly: AssemblyVersion("0.13.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
 namespace Klipa { static class U { public static Brush B(string s) { Brush b = (Brush)new BrushConverter().ConvertFromString(s); b.Freeze(); return b; } } }

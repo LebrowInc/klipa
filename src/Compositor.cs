@@ -149,7 +149,7 @@ namespace Klipa
                         Clip k = c; double first = c.SrcNear(begin);
                         ThreadPool.QueueUserWorkItem(delegate
                         {
-                            try { VideoReader r = new VideoReader(Src(k.Path), Gpu, HwDecode, SrcLimit); r.Frame(first, null); lock (readers) { if (disposed) r.Dispose(); else readers[k.Id] = r; } }
+                            try { VideoReader r = new VideoReader(Src(k.Path), Gpu, HwDecode, SrcLimit); r.Go(first, null); lock (readers) { if (disposed) r.Dispose(); else readers[k.Id] = r; } }
                             catch (Exception e) { Log.Write("preparar vídeo", e); }
                             lock (readers) { ManualResetEvent ev = warming[k.Id]; warming.Remove(k.Id); ev.Set(); }
                         });

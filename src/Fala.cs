@@ -50,7 +50,7 @@ namespace Klipa
             ushort* scale = (ushort*)p; byte* from = p + (c + block - 1) / block * 2; int top = 1 << (k - 1), mask = (1 << k) - 1, size = block; /* cada bloco tem 64 números, então começa num byte inteiro */
             Many(c, (a, z) => { byte* q = from + (long)a * k / 8; int n = 0; uint ac = 0; for (int i = a; i < z; ) { float s = Up(scale[i / size]); int e = Math.Min(z, i + size); for (; i < e; i++) { while (n < k) { ac |= (uint)*q++ << n; n += 8; } o[i] = ((int)(ac & mask) - top) * s; ac >>= k; n -= k; } } });
         }
-        static float Up(ushort h) { uint s = (uint)(h & 0x8000) << 16; int e = h >> 10 & 31, m = h & 1023; if (e == 0) { float f = m * 5.9604645e-8f; return s != 0 ? -f : f; } uint b = s | (e == 31 ? 0x7F800000u : (uint)(e + 112) << 23) | (uint)m << 13; return *(float*)&b; }
+        internal static float Up(ushort h) { uint s = (uint)(h & 0x8000) << 16; int e = h >> 10 & 31, m = h & 1023; if (e == 0) { float f = m * 5.9604645e-8f; return s != 0 ? -f : f; } uint b = s | (e == 31 ? 0x7F800000u : (uint)(e + 112) << 23) | (uint)m << 13; return *(float*)&b; }
         static ushort Down(float v) { uint s = *(uint*)&v >> 16 & 0x8000; float a = Math.Min(Math.Abs(v), 65504f) * 1.92592994e-34f /* 2^-112 */; uint u = *(uint*)&a; return (ushort)(s | (u + 0xFFF + (u >> 13 & 1)) >> 13); }
         public void Dispose() { f.Dispose(); }
     }
@@ -147,13 +147,15 @@ namespace Klipa
         }
         [ComImport, Guid("5B0D3235-4DBA-4D44-865E-8F1D0E4FD04D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IBytes { void Get(out IntPtr p, out uint size); }
         /// <summary>Copia um resultado de uma vez. Pela lista que o Windows oferece seria um número por vez.</summary>
+        internal static void Copy(object tensor, float[] to) { Copy(tensor, (p, n) => Marshal.Copy(p, to, 0, Math.Min(to.Length, n / 4))); }
         static void Copy(object tensor, Action<IntPtr, int> to) { using (IMemoryBufferReference r = ((IMemoryBuffer)tensor).CreateReference()) { IntPtr p; uint n; ((IBytes)r).Get(out p, out n); to(p, (int)n); } }
         /// <summary>Abre sem guardar uma segunda cópia dos pesos na memória.</summary>
-        static LearningModelSession Lean(LearningModel l, LearningModelDevice d) { return new LearningModelSession(l, d, new LearningModelSessionOptions { CloseModelOnSessionCreation = true }); }
-        static LearningModelSession Open(Grafo g, LearningModelDevice d)
+        static LearningModelSession Lean(LearningModel l, LearningModelDevice d, uint cores) { LearningModelSessionOptions o = new LearningModelSessionOptions { CloseModelOnSessionCreation = true }; if (cores > 0) { INucleos n = (object)o as INucleos; int r = n == null ? -1 : n.Set(cores); if (r < 0) Klipa.Log.Write("o executor não deixa escolher os núcleos"); } return new LearningModelSession(l, d, o); }
+        [ComImport, Guid("C71E953F-37B4-4564-8658-D8396866DB0D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface INucleos { [PreserveSig] int Set(uint n); }
+        internal static LearningModelSession Open(Grafo g, LearningModelDevice d, uint cores = 0)
         {
             LearningModel l; using (InMemoryRandomAccessStream m = new InMemoryRandomAccessStream()) { using (DataWriter w = new DataWriter(m)) { foreach (byte[] b in g.Done()) { w.WriteBytes(b); IAsyncOperation<uint> go = w.StoreAsync(); while (go.Status == AsyncStatus.Started) Thread.Sleep(0); if (go.Status == AsyncStatus.Error) throw go.ErrorCode; } w.DetachStream(); } m.Seek(0); l = LearningModel.LoadFromStream(RandomAccessStreamReference.CreateFromStream(m)); }
-            try { try { return Lean(l, d); } catch (Exception e) { if (!(e is MissingMethodException || e is TypeLoadException || e is InvalidCastException)) throw; return new LearningModelSession(l, d); /* Windows de antes de 2020 */ } } finally { l.Dispose(); }
+            try { try { return Lean(l, d, cores); } catch (Exception e) { if (!(e is MissingMethodException || e is TypeLoadException || e is InvalidCastException)) throw; return new LearningModelSession(l, d); /* Windows de antes de 2020 */ } } finally { l.Dispose(); }
         }
         public void Dispose() { foreach (LearningModelSession s in enc.Concat(new[] { pred, joint })) if (s != null) s.Dispose(); }
 

@@ -12,9 +12,9 @@ namespace Klipa
     /// <summary>Estica ou encurta o som mantendo o tom (WSOLA).</summary>
     public sealed class TimeStretch
     {
-        const int Hop = 720, Search = 360; readonly AudioReader src; double speed;
+        const int Hop = 720, Search = 360; readonly IFonte src; double speed;
         float[] win = new float[0]; long winStart; int winLen; double at; long natural; bool first; readonly float[] tail = new float[Hop * 2]; readonly float[] outp = new float[Hop * 2]; int op = Hop;
-        public TimeStretch(AudioReader r) { src = r; }
+        public TimeStretch(IFonte r) { src = r; }
         public double Speed { set { speed = value; } }
         public double At { get { return at - (Hop - op) * speed; } }
         public void Reset(double srcFrame, double sp) { speed = sp; at = Math.Max(0, srcFrame); winStart = (long)Math.Max(0, at - Search); src.Seek(winStart); winLen = 0; first = true; op = Hop; }
@@ -109,12 +109,18 @@ namespace Klipa
 
     sealed class Voice : IDisposable
     {
-        public string Path; public AudioReader R; TimeStretch s; public long Next = long.MinValue; public double Speed, In; public int Use;
+        public string Path; public IFonte R; TimeStretch s; int kind; public long Next = long.MinValue; public double Speed, In; public int Use;
         float hpX1, hpX2, hpY1, hpY2, hqX1, hqX2, hqY1, hqY2; float env; readonly float[] pk = new float[8];
         public readonly int Track; public Voice(string p, int track) { Path = p; Track = track; R = new AudioReader(p, track); }
+        /// <summary>De onde sai o som: do arquivo ou da voz tratada dele. Mudar o que é não corta o som, só troca a fonte.</summary>
+        void From(Clip c)
+        {
+            if (kind != c.Voz) { IFonte n = c.Voz == 0 ? (IFonte)new AudioReader(Path, Track) : new LeitorVoz(Path, Track, c.Voz == 2); R.Dispose(); R = n; s = null; Next = long.MinValue; kind = c.Voz; } LeitorVoz v = R as LeitorVoz; if (v != null) { v.Force = (float)c.VozForca; v.Eco = (float)c.VozEco; }
+        }
+        static bool Clean(Clip c) { return c.Voz == 0 && c.Denoise > 0.01; }
         public void Read(Clip c, long rel, float[] b, int n)
         {
-            double tm = c.Start + (double)rel / AudioReader.Rate; int lead = c.Denoise > 0.01 ? Denoiser.Delay : 0;
+            From(c); double tm = c.Start + (double)rel / AudioReader.Rate; int lead = Clean(c) ? Denoiser.Delay : 0;
             if (c.Ramp != 0)
             {
                 double want = c.SrcTime(tm) * AudioReader.Rate + lead; double sp = c.SpeedAt(tm + n * 0.5 / AudioReader.Rate); if (s == null) { s = new TimeStretch(R); Next = long.MinValue; }
@@ -139,9 +145,9 @@ namespace Klipa
         Denoiser dn; int lastLead; readonly Biquad[] eq = { new Biquad(), new Biquad(), new Biquad() };
         void Effects(Clip c, float[] b, int n)
         {
-            if (c.Denoise > 0.01) { if (dn == null) dn = new Denoiser(); dn.Process(b, n, (float)c.Denoise); }
+            if (Clean(c)) { if (dn == null) dn = new Denoiser(); dn.Process(b, n, (float)c.Denoise); }
             if (c.Low != 0) { eq[0].Shelf(140, c.Low * 12, true); eq[0].Run(b, n); } if (c.Mid != 0) { eq[1].Peak(1200, c.Mid * 10, 0.8); eq[1].Run(b, n); } if (c.High != 0) { eq[2].Shelf(6500, c.High * 12, false); eq[2].Run(b, n); }
-            if (c.VoiceBoost) Boost(b, n);
+            if (c.VoiceBoost && c.Voz == 0) Boost(b, n);
         }
         void Boost(float[] b, int n)
         {

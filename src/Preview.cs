@@ -17,7 +17,9 @@ namespace Klipa
     {
         public readonly D3DImage Image = new D3DImage(); IntPtr d3d, dev, tex, surf, handle; int w, h;
         public Surface() { Image.IsFrontBufferAvailableChanged += delegate { if (Image.IsFrontBufferAvailable && surf != IntPtr.Zero) Set(); }; }
-        void Device()
+        readonly object birth = new object(); /// <summary>Criar o desenhista leva uns 200 ms na primeira vez. Pode ser chamado antes, fora da janela.</summary>
+        public void Device() { lock (birth) Make(); }
+        void Make()
         {
             if (dev != IntPtr.Zero) return; Com.Check(Native.Direct3DCreate9Ex(32, out d3d), "Direct3D 9"); int* pp = stackalloc int[16]; for (int i = 0; i < 16; i++) pp[i] = 0; pp[0] = 1; pp[1] = 1; pp[2] = 0; pp[3] = 1; pp[6] = 1; // D3DPRESENT_PARAMETERS: discard, janela
             IntPtr wnd = Native.GetDesktopWindow(); *(IntPtr*)(pp + 8) = wnd; pp[10] = 1; IntPtr d; // HARDWARE_VERTEXPROCESSING | MULTITHREADED | FPU_PRESERVE | NOWINDOWCHANGES
@@ -38,15 +40,24 @@ namespace Klipa
     {
         // Só o quadro mais novo interessa. A textura antiga pode sumir enquanto a tela está ocupada; o quadro seguinte traz a nova.
         sealed class Shown { public IntPtr H; public int W, V, G; } readonly Shown latest = new Shown(); int lastBad = -1;
-        readonly Editor ed; readonly Surface surface = new Surface(); readonly Image img; readonly Overlay over; readonly Border frame; int pending; public Action<string> ColorPicked; public readonly StackPanel Empty;
+        readonly Editor ed; readonly Surface surface = new Surface(); readonly Image img; readonly Overlay over; readonly Border frame; int pending; public Action<string> ColorPicked; public readonly StackPanel Empty = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         public PreviewPane(Editor e)
         {
             ed = e; ClipToBounds = true; U.Res(this, BackgroundProperty, "Stage"); img = new Image { Source = surface.Image, Stretch = Stretch.Fill }; RenderOptions.SetBitmapScalingMode(img, BitmapScalingMode.LowQuality); frame = new Border { Child = img, Background = Brushes.Black, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; Children.Add(frame); over = new Overlay(this); Children.Add(over);
             ed.Player.Presented += delegate (IntPtr h, int w, int hh, int g) { lock (latest) { latest.H = h; latest.W = w; latest.V = hh; latest.G = g; if (pending == 1) return; pending = 1; } Dispatcher.BeginInvoke(DispatcherPriority.Render, new Action(delegate { Shown l; lock (latest) { pending = 0; l = new Shown { H = latest.H, W = latest.W, V = latest.V, G = latest.G }; } try { surface.Show(l.H, l.W, l.V, l.G); } catch (Exception x) { lock (latest) if (latest.G == l.G && lastBad != l.G) { lastBad = l.G; Log.Write("mostrar prévia", x); } } })); };
             SizeChanged += delegate { Fit(); }; ed.Changed += delegate { Fit(); over.InvalidateVisual(); }; ed.SelectionChanged += over.InvalidateVisual; ed.TimeChanged += delegate { if (!ed.Player.Playing || ed.Sel.Count > 0) over.InvalidateVisual(); }; U.ThemeChanged += over.InvalidateVisual;
-            Empty = new StackPanel { HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; Children.Add(Empty);
+            Children.Add(Empty); Empty.SizeChanged += delegate { Fit(); }; Empty.IsVisibleChanged += delegate { Fit(); };
         }
-        public Rect View; void Fit() { double w = Math.Max(1, ActualWidth - 32), h = Math.Max(1, ActualHeight - 28); double k = Math.Min(w / ed.P.W, h / ed.P.H); frame.Width = Math.Round(ed.P.W * k); frame.Height = Math.Round(ed.P.H * k); View = new Rect((ActualWidth - frame.Width) / 2, (ActualHeight - frame.Height) / 2, frame.Width, frame.Height); }
+        // O painel da direita passa por cima. O vídeo já fica onde ele não alcança, então abrir e fechar o painel não mexe na imagem
+        double side; public double Side { get { return side; } set { if (Math.Abs(side - value) < 0.5) return; side = value; Fit(); } } bool alone; double least; /// <summary>Metade da largura que precisa ficar livre em volta do centro, para os botões de tocar não encostarem nos da direita.</summary>
+        public double Least { set { if (Math.Abs(least - value) < 0.5) return; least = value; Fit(); } } /// <summary>Em tela cheia não há painel.</summary>
+        public bool Alone { set { alone = value; Fit(); } } public double Shift { get; private set; } public event Action Moved;
+        public Rect View; void Fit()
+        {
+            double free = Math.Max(1, ActualWidth - (alone ? 0 : side)), w = Math.Max(1, free - 32), h = Math.Max(1, ActualHeight - 28); double k = Math.Min(w / ed.P.W, h / ed.P.H); frame.Width = Math.Round(ed.P.W * k); frame.Height = Math.Round(ed.P.H * k);
+            double was = Shift; Shift = Math.Round(Math.Max(0, ActualWidth - 2 * Math.Min(ActualWidth / 2, free - 16 - Math.Max(alone ? 0 : least, Math.Max(frame.Width, Empty.IsVisible ? Empty.ActualWidth : 0) / 2)))); frame.Margin = Empty.Margin = new Thickness(0, 0, Shift, 0); View = new Rect((ActualWidth - Shift - frame.Width) / 2, (ActualHeight - frame.Height) / 2, frame.Width, frame.Height); over.InvalidateVisual(); if (Moved != null) Moved();
+        }
+        public void Warm() { try { surface.Device(); } catch (Exception e) { Log.Write("preparar prévia", e); } }
         public void PickMode(Action<string> a) { ColorPicked = a; over.Cursor = Cursors.Cross; over.InvalidateVisual(); }
         void Pick(Point p)
         {

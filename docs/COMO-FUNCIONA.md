@@ -61,6 +61,15 @@ Vem desligado. Com um limite, `Clips.Trim` roda depois de cada clipe salvo e man
 - **Quadro parado**: `Clip.Frozen`. O clipe mostra sempre o quadro de `In`, sem som.
 - **Ao contrário**: `src/Reverso.cs` faz uma cópia virada em `%LOCALAPPDATA%\Klipa\Ao contrário` e o clipe passa a usá-la. O projeto guarda o original (`RevOf`); se a cópia sumir, é refeita. Cópias sem uso há 90 dias são apagadas.
 
+## Importar
+
+- `src/Importa.cs` abre os arquivos fora da janela, na ordem, e junta os que não abriram num aviso só. Passou de um quarto de segundo, aparece a telinha com o andamento. Se outro projeto for aberto no meio, o que estava chegando é ignorado.
+- Vídeo acima de Full HD ganha uma versão leve em 540p, usada só na prévia. A telinha fica até ela terminar; "Continuar editando" deixa isso por trás. Abrir outro projeto para o que ele não usa (`Proxy.Keep`).
+- **Vídeo de celular**: o Windows gira sozinho o que foi filmado em pé; `MediaFile.KeepTurn` desliga isso, porque quem gira é o Compositor. O HDR de 10 bits é lido como está no arquivo e convertido pelo programa `Dez` de `shaders.hlsl`: até a metade do brilho nada muda, dali para cima ele é dobrado para caber numa tela comum. Pedir ao Windows já convertido era de quatro a cinco vezes mais lento.
+- **Saltos**: em vídeo de iPhone o Windows pode cair até um segundo depois do ponto pedido. `VideoReader.Go` confere e volta mais, até cair antes.
+- Os clipes do Recorder ficam atrás de um botão na aba Mídia, fechado a cada projeto novo.
+- O painel do projeto passa por cima da prévia, e a imagem já fica fora do alcance dele (`PreviewPane.Shift`): abrir e fechar não mexe no vídeo.
+
 ## Versões e exportação
 
 - `src/Versoes.cs`: antes de gravar por cima, o projeto do disco vai para `%LOCALAPPDATA%\Klipa\Versões`. A cada 20 segundos o Editor vê se algo mudou e, no máximo uma vez por minuto, guarda uma versão, mesmo em projeto que ainda não tem nome. Fica tudo dos últimos 15 minutos, uma a cada 5 minutos por 2 horas, uma por hora por 2 dias, depois uma por dia, até 60. Voltar a uma versão guarda antes o que está na tela.
@@ -75,6 +84,16 @@ Vem desligado. Com um limite, `Clips.Trim` roda depois de cada clipe salvo e man
 - `src/Legendas.cs` reparte as palavras em blocos, lê e grava SRT e faz a legenda seguir a fala quando o vídeo é cortado (`Follow`). `CapStyle` tem os jeitos prontos. Cada legenda é um clipe de texto comum com `Cap` ligado e o tempo de cada palavra em `Words`.
 - `src/CapTela.cs` é a aba e a telinha de baixar.
 
+## Voz separada
+
+- `src/Voz.cs` tira tudo que não é voz. A rede é a DeepFilterNet3, de Hendrik Schröter (MIT ou Apache 2.0), e roda no mesmo executor de redes do Windows das legendas. Os pesos vão dentro do Editor (`voz/voz.bin`, 4 MB, feito por `ferramentas/voz.js`); licença em `voz/DE-ONDE-VEIO.txt`.
+- O som é dividido em blocos de 20 segundos, com 2 segundos de aquecimento antes de cada um. Cada núcleo cuida de um bloco, em prioridade baixa, a partir da agulha (`VozFila`). Enquanto um bloco não chega, toca o som original.
+- O volume de cada bloco é acertado antes da rede e devolvido depois: ela emudece gravação baixa.
+- A voz pronta fica em `%LOCALAPPDATA%\Klipa\Voz`, 345 MB por hora de som usado. O que passa 30 dias parado sai sozinho; dá para apagar em Desempenho.
+- `src/Estudio.cs` é a mesa de som, aplicada na hora de tocar: tira o eco da sala, corrige o timbre pela média da própria voz, segura o "s", nivela, comprime e limita. Sai perto de -16 LUFS. Mudar os controles não separa de novo.
+- A exportação espera a voz de que precisa (`ExportJob.Before`), mesmo que o projeto aberto mude no meio.
+- Medido em um Ryzen 5 5600G: 109 vezes mais rápido que o som, contando a leitura do arquivo; 20 minutos em 11 segundos. A mesa custa 0,26% do tempo. Com o barulho na mesma altura da voz, ela sai 19,5 dB acima dele.
+
 ## Arte
 
 `Arte`, em `src/Marca.cs`, desenha o K em silhueta com a luz por trás. Prateada em repouso e acesa quando algo está ligado: fundo do Recorder, Qualidade, Cartão e instalador. Nenhuma tela usa foto do jogo como fundo.
@@ -85,7 +104,9 @@ Vem desligado. Com um limite, `Clips.Trim` roda depois de cada clipe salvo e man
 - Transições: 143, em `src/transicoes/`, uma por arquivo, vindas do gl-transitions (MIT). `ferramentas/transicoes.js` converte de GLSL para HLSL. Nome, grupo, cor e lado ficam em `Catalog`. A transição mora no clipe que entra (`Clip.Cut`) e não muda o tempo do vídeo.
 - Textos prontos: `src/Textos.cs`, separados por uso.
 - Músicas gravadas: `musicas/*.m4a`, em domínio público, com a origem em `musicas/DE-ONDE-VIERAM.txt`. `ferramentas/musica.cs` mede, corta e iguala o volume. As outras cinco são tocadas pelo próprio programa em `src/Music.cs`.
-- Efeitos sonoros: 31, feitos por conta em `src/Sons.cs`, sem gravação de ninguém. `Sons.All` tem nome e grupo de cada um.
+- Efeitos sonoros: 243 em 12 tipos. São 192 gravações em domínio público, do acervo FSD50K, em `sons/*.m4a`, com autor e endereço de cada uma em `sons/DE-ONDE-VIERAM.txt`. Os outros 51 são feitos por conta em `src/Sons.cs`, sem gravação de ninguém.
+- `sons/efeitos.txt` é o catálogo: tipo, nome, arquivo, segundos, a forma da onda em 36 alturas (de 0 a f) e as palavras que a busca também acha. A ordem das linhas é a ordem na tela, e o som com `*` dá o desenho do tipo. Para pôr outro som: o `.m4a` na pasta, uma linha no catálogo e o autor na lista. O teste `efeitos sonoros` confere a duração e escreve a onda certa se a do catálogo não bater.
+- A tela é `src/SonsTela.cs`. O som só sai de dentro do programa para o disco quando alguém ouve ou usa.
 - Texto: `Clip.Wrap` é a largura da linha em relação ao quadro; 0 não quebra, que é como os projetos antigos abrem.
 
 - Nomes, grupos e força de entrada ficam em `Catalog`, em `src/Model.cs`. As contas ficam em `src/shaders.hlsl`: os 12 primeiros efeitos em `Main`, os outros em `MainX`, que só roda quando um deles está em uso.
@@ -97,8 +118,8 @@ Vem desligado. Com um limite, `Clips.Trim` roda depois de cada clipe salvo e man
 ## Compilar e testar
 
 - `build.ps1`: compila tudo. Não baixa nada. `-So editor` ou `-So recorder` compila um só; `-SoMotor` compila o testador do motor.
-- `testar.sh`: motor de vídeo e som.
-- `testar-tela.sh`: janela do Editor, com fotos em `teste/ui`. A parte 3 mede se a agulha anda lisa na velocidade do monitor; a 4 é a das transições; a 5 mede a rolagem das listas; a 6 refaz as fotos de `docs/fotos`; a 7 confere o que entrou na 0.9; a 8, as legendas; a 9 usa o reconhecedor de verdade, com o caminho dele em `KLIPA_FALA` e uma pasta de falas em WAV em `KLIPA_VOZ`. Com as duas, a parte "fala" do motor também roda.
+- `testar.sh`: motor de vídeo e som. A parte 6 é a da voz separada, com uma fala feita por conta.
+- `testar-tela.sh`: janela do Editor, com fotos em `teste/ui`. A parte 3 mede se a agulha anda lisa na velocidade do monitor; a 4 é a das transições; a 5 mede a rolagem das listas; a 6 refaz as fotos de `docs/fotos`; a 7 confere o que entrou na 0.9; a 8, as legendas; a 9 usa o reconhecedor de verdade, com o caminho dele em `KLIPA_FALA` e uma pasta de falas em WAV em `KLIPA_VOZ`. A 10 confere importar, projeto novo e painel do projeto; a 11 mede com arquivos de verdade, um caminho por linha no arquivo de `KLIPA_LISTA`; a 12 é a tela dos efeitos sonoros e a 13, a da voz separada. Com `KLIPA_FALA` e `KLIPA_VOZ`, a parte "fala" do motor também roda.
 - `testar-rec.sh`: Recorder. As partes 1 e 3 só fotografam as telas; a 2 grava a tela por alguns segundos com um jogo de mentira e apaga os clipes no fim.
 - `testar-instalador.sh`: instala e remove os dois numa pasta de teste, sem mexer no registro.
 - `icone.ps1`: desenha os ícones.
@@ -109,7 +130,7 @@ Letras: Archivo e Shrikhand, em `fontes/`, são as da casa e vão nos dois progr
 
 ## Código em `src/`
 
-- Motor, usado pelos dois: `Seguro`, `Gpu`, `Compositor`, `shaders.hlsl`, `Media`, `Audio`, `Player`, `Export`, `Recorder`, `Assist`, `Music`, `Sons`, `Gif`, `Reverso`, `Trilhas`, `Legendas`.
+- Motor, usado pelos dois: `Seguro`, `Gpu`, `Compositor`, `shaders.hlsl`, `Media`, `Audio`, `Player`, `Export`, `Recorder`, `Assist`, `Music`, `Sons` (e `SonsTela`, só no Editor), `Gif`, `Reverso`, `Trilhas`, `Legendas`.
 - Visual, usado pelos dois: `Ui`, `Theme.xaml`, `Marca` (letras, logo e imagem de fundo), `Rastro` (a luz do logo).
-- Editor: `App`, `MainWindow`, `Inicio`, `Library`, `Textos`, `Samples`, `Inspector`, `Timeline`, `Preview`, `Sheets`, `Versoes`, `Fala`, `Ouvido`, `CapTela`.
+- Editor: `App`, `MainWindow`, `Inicio`, `Library`, `Textos`, `Samples`, `Inspector`, `Timeline`, `Preview`, `Sheets`, `Versoes`, `Importa`, `Fala`, `Ouvido`, `CapTela`.
 - Recorder: `Agente` (motor em segundo plano), `Jogos` (o que conta como jogo), `Acervo` (títulos famosos e jogos instalados), `Aviso` (o cartão no canto do jogo), `RecTela`, `RecAjustes`, `Fita`, `Clipes`, `Teclas`.

@@ -45,7 +45,7 @@ namespace Klipa
                 byte[] a = new byte[SW * SH], b = new byte[SW * SH]; double t, x = 0, y = 0, vx = 0, vy = 0; bool first = true; int n = 0;
                 while (r.Next(b, out t))
                 {
-                    if (!first) { Motion(a, b, ref vx, ref vy); x += vx; y += vy; } first = false; p.T.Add(t); p.X.Add(x / SW); p.Y.Add(y / SH); byte[] s = a; a = b; b = s;
+                    if (!first) { Motion(a, b, ref vx, ref vy); x += vx; y += vy; } first = false; p.T.Add(t); double sx = x / SW, sy = y / SH; /* o balanço, já na posição em que o vídeo é visto */ p.X.Add(r.Rot == 1 ? -sy : r.Rot == 2 ? -sx : r.Rot == 3 ? sy : sx); p.Y.Add(r.Rot == 1 ? sx : r.Rot == 2 ? -sy : r.Rot == 3 ? -sx : sy); byte[] s = a; a = b; b = s;
                     if (++n % 60 == 0) { p.Progress = (float)Math.Min(1, t / Math.Max(0.1, r.Dur)); Raise(); }
                 }
             }
@@ -74,12 +74,12 @@ namespace Klipa
     /// <summary>Lê o vídeo inteiro em cinza e pequeno, pelo processador.</summary>
     public sealed unsafe class GrayReader : IDisposable
     {
-        IntPtr r; readonly int w, h; public double Dur; int ow, oh, st;
+        IntPtr r; readonly int w, h; public double Dur; public int Rot; int ow, oh, st;
         public GrayReader(string path, int W, int H)
         {
             MF.Startup(); w = W; h = H; IntPtr a = MF.Attributes(); MF.Set(a, G.AdvancedVideo, 1u); int hr = Native.MFCreateSourceReaderFromURL(path, a, out r); Com.Release(ref a); if (hr < 0) throw new Exception(MediaFile.Explain(hr));
-            Dur = MediaFile.Duration(r); Com.Call(r, 4, Com.N(MediaFile.AllStreams), Com.N(0)); Com.Call(r, 4, Com.N(MediaFile.FirstVideo), Com.N(1)); IntPtr t = MF.MediaType(G.Video, G.RGB32); MF.Set2(t, G.FrameSize, w * 2, h * 2); hr = Com.Call(r, 7, Com.N(MediaFile.FirstVideo), null, (void*)t); Com.Release(ref t);
-            if (hr < 0) { t = MF.MediaType(G.Video, G.RGB32); hr = Com.Call(r, 7, Com.N(MediaFile.FirstVideo), null, (void*)t); Com.Release(ref t); Com.Check(hr, "Formato"); } Type();
+            Dur = MediaFile.Duration(r); Com.Call(r, 4, Com.N(MediaFile.AllStreams), Com.N(0)); Com.Call(r, 4, Com.N(MediaFile.FirstVideo), Com.N(1)); IntPtr t; if (Com.Call(r, 5, Com.N(MediaFile.FirstVideo), null, &t) >= 0) { Rot = (int)MF.U32(t, G.Rotation, 0) / 90 % 4; Com.Release(ref t); } t = MF.MediaType(G.Video, G.RGB32); MF.Set2(t, G.FrameSize, w * 2, h * 2); hr = Com.Call(r, 7, Com.N(MediaFile.FirstVideo), null, (void*)t); Com.Release(ref t);
+            if (hr < 0) { t = MF.MediaType(G.Video, G.RGB32); hr = Com.Call(r, 7, Com.N(MediaFile.FirstVideo), null, (void*)t); Com.Release(ref t); Com.Check(hr, "Formato"); } MediaFile.KeepTurn(r); Type();
         }
         void Type() { IntPtr t; Com.Check(Com.Call(r, 6, Com.N(MediaFile.FirstVideo), &t), "Tipo"); MF.U64(t, G.FrameSize, out ow, out oh); st = (int)MF.U32(t, G.DefaultStride, (uint)ow * 4); Com.Release(ref t); }
         public bool Next(byte[] g, out double time)
@@ -124,24 +124,28 @@ namespace Klipa
         public static string Use(string path, int limit) { if (!Enabled || limit == 0) return path; string p; lock (ready) return ready.TryGetValue(path, out p) ? p : path; }
         public static bool Has(string path) { lock (ready) return ready.ContainsKey(path); }
         public static float Progress(string path) { float f; lock (ready) return busy.TryGetValue(path, out f) ? f : -1; }
-        static string Name(string path) { FileInfo f = new FileInfo(path); using (MD5 m = MD5.Create()) { byte[] h = m.ComputeHash(Encoding.UTF8.GetBytes(path.ToLowerInvariant() + f.Length + f.LastWriteTimeUtc.Ticks)); return Path.Combine(Dir, BitConverter.ToString(h).Replace("-", "") + ".mp4"); } }
+        static string Name(string path, string kind) { FileInfo f = new FileInfo(path); using (MD5 m = MD5.Create()) { byte[] h = m.ComputeHash(Encoding.UTF8.GetBytes(path.ToLowerInvariant() + f.Length + f.LastWriteTimeUtc.Ticks + kind)); return Path.Combine(Dir, BitConverter.ToString(h).Replace("-", "") + ".mp4"); } }
         /// <summary>Vale a pena? Acima de Full HD ou de 60 quadros a prévia pesa em PC simples.</summary>
         public static bool Worth(MediaItem m) { return m.Kind == MediaKind.Video && m.Dur > 1 && (long)m.W * m.H > 1920L * 1200; }
         static void Raise(string p) { Action<string> a = Changed; if (a != null) a(p); }
+        static readonly HashSet<string> dropped = new HashSet<string>(); static bool Dropped(string p) { lock (ready) return dropped.Contains(p); }
+        /// <summary>Outro projeto foi aberto: para de preparar o que ele não usa.</summary>
+        public static void Keep(IEnumerable<string> use) { HashSet<string> u = new HashSet<string>(use); lock (ready) foreach (string p in busy.Keys) if (!u.Contains(p)) dropped.Add(p); }
         public static void Make(MediaItem m)
         {
-            string outp = Name(m.Path); lock (ready) { if (ready.ContainsKey(m.Path) || busy.ContainsKey(m.Path)) return; if (File.Exists(outp)) { ready[m.Path] = outp; Raise(m.Path); return; } busy[m.Path] = 0; }
+            string kind = (m.Rot != 0 ? "girado" : "") + (MediaFile.Ten(m.Path) ? "dez" : ""), outp = Name(m.Path, kind); lock (ready) { dropped.Remove(m.Path); if (ready.ContainsKey(m.Path) || busy.ContainsKey(m.Path)) return; if (kind != "") try { File.Delete(Name(m.Path, "")); /* até a 0.10 ela saía virada ou com a cor lavada */ } catch (IOException) { } if (File.Exists(outp)) { ready[m.Path] = outp; Raise(m.Path); return; } busy[m.Path] = 0; }
             queue.Add(delegate
             {
-                Directory.CreateDirectory(Dir); string tmp = outp + ".tmp.mp4";
+                string tmp = outp + ".tmp.mp4";
                 try
                 {
+                    if (Dropped(m.Path)) return; Directory.CreateDirectory(Dir);
                     double k = 540.0 / Math.Min(m.W, m.H); int w = (int)(m.W * k / 2) * 2, h = (int)(m.H * k / 2) * 2; double fps = m.Fps > 1 ? Math.Min(60, m.Fps) : 30; int n, d; Encoder.Rate(fps, out n, out d);
                     using (Gpu g = new Gpu(IntPtr.Zero, Hardware)) using (VideoReader r = new VideoReader(m.Path, g, Hardware, 540))
                     using (Encoder e = new Encoder(tmp, new Encoder.Options { Video = G.H264, W = w, H = h, Fps = fps, Bitrate = 6000000, Gop = 15, Hardware = Hardware && MF.HardwareEncoder(G.H264) != null }, g))
                     {
                         e.Patient = true; long total = (long)(m.Dur * n / d); float[] c = new float[96]; c[0] = 2; c[3] = -2; c[10] = c[11] = 1; c[14] = 1;
-                        for (long i = 0; i < total; i++) { double t = (double)i * d / n; Tex s = r.Frame(t, null); if (s == null) break; c[12] = r.Rot; c[30] = s.W; c[31] = s.H; c[51] = (float)w / h; c[56] = w; c[57] = h; Tex o = e.NextTarget(); g.Target(o); g.Draw("Main", c, s, null, Blend.None); e.Submit((long)(t * 1e7)); if (i % 30 == 0) { lock (ready) busy[m.Path] = (float)i / total; Raise(m.Path); } }
+                        for (long i = 0; i < total; i++) { double t = (double)i * d / n; Tex s = r.Frame(t, null); if (s == null) break; c[12] = r.Rot; c[30] = s.W; c[31] = s.H; c[51] = (float)w / h; c[56] = w; c[57] = h; Tex o = e.NextTarget(); g.Target(o); g.Draw("Main", c, s, null, Blend.None); e.Submit((long)(t * 1e7)); if (i % 30 == 0) { if (Dropped(m.Path)) return; lock (ready) busy[m.Path] = (float)i / total; Raise(m.Path); } }
                         e.Finish();
                     }
                     if (File.Exists(outp)) File.Delete(outp); File.Move(tmp, outp); lock (ready) ready[m.Path] = outp;

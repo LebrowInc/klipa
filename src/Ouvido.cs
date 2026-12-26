@@ -56,7 +56,7 @@ namespace Klipa
     {
         static volatile bool stop; static Thread th; public static float Progress; public static bool Busy { get { return th != null; } } /// <summary>Avisa, fora da janela, que o andamento mudou.</summary>
         public static event Action Changed; static void Tell() { Action a = Changed; if (a != null) a(); }
-        static bool Song(Clip c) { return c.Path.StartsWith("klipa:") || c.Path.StartsWith(Music.Dir, StringComparison.OrdinalIgnoreCase); }
+        internal static bool Song(Clip c) { return c.Path.StartsWith("klipa:") || c.Path.StartsWith(Music.Dir, StringComparison.OrdinalIgnoreCase); }
         /// <summary>O clipe tem jogo e voz em faixas separadas, ou a pessoa já separou os dois.</summary>
         public static bool HasVoice(Project p) { return p.All.Any(c => c.Sounds && !c.Mute && (c.Kind == MediaKind.Video && c.RevOf == null && Trilhas.Split(c.Path) || c.Kind == MediaKind.Audio && c.Name == Trilhas.Voz)); }
         /// <summary>O projeto como o reconhecedor deve ouvir: sem as músicas e efeitos do Klipa e, se a pessoa quiser, sem o som do jogo.</summary>

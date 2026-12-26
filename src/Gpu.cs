@@ -161,6 +161,17 @@ namespace Klipa
             return t;
         }
 
+        /// <summary>Quadro de 10 bits em duas partes: luz e cor. Numa peça só (P010) quando vem do decodificador da placa; em duas quando vem da memória.</summary>
+        public void EnsureTen(ref Tex y, ref Tex c, int w, int h, bool one)
+        {
+            uint f = one ? 104u : 56u; if (y != null && c != null && y.W == w && y.H == h && y.Format == f) return; if (y != null) y.Dispose(); if (c != null) c.Dispose(); y = c = null; if (!one) { y = Create(w, h, 56, false, false); c = Create(w / 2, h / 2, 35, false, false); return; }
+            TexDesc d = new TexDesc(); d.W = (uint)w; d.H = (uint)h; d.Mips = 1; d.Array = 1; d.Format = 104; d.Samples = 1; d.Bind = 8; Tex a = new Tex { W = w, H = h, Format = 104 }, b = new Tex { W = w / 2, H = h / 2, Format = 35 }; IntPtr p;
+            try { Com.Check(Com.Call(Device, 5, &d, null, &p), "Texture P010"); a.Ptr = p; uint* v = stackalloc uint[6]; v[1] = 4; v[2] = 0; v[3] = 1; v[4] = v[5] = 0; v[0] = 56; Com.Check(Com.Call(Device, 7, (void*)a.Ptr, v, &p), "SRV luz"); a.Srv = p; v[0] = 35; Com.Check(Com.Call(Device, 7, (void*)a.Ptr, v, &p), "SRV cor"); b.Srv = p; } catch (Exception) { a.Dispose(); b.Dispose(); throw; }
+            y = a; c = b;
+        }
+        int ten; /// <summary>A placa sabe ler o quadro de 10 bits como veio do decodificador?</summary>
+        public bool Ten { get { if (ten == 0) { Tex a = null, b = null; try { EnsureTen(ref a, ref b, 64, 64, true); ten = 1; } catch (Exception) { ten = 2; } if (a != null) a.Dispose(); if (b != null) b.Dispose(); } return ten == 1; } }
+
         public void Ensure(ref Tex t, int w, int h, uint format, bool target)
         {
             if (t != null && t.W == w && t.H == h && t.Format == format) return;

@@ -176,7 +176,7 @@ namespace Klipa
 
         public static readonly Guid Video = new Guid("73646976-0000-0010-8000-00AA00389B71");
         public static readonly Guid Audio = new Guid("73647561-0000-0010-8000-00AA00389B71");
-        public static readonly Guid RGB32 = Fmt(22), ARGB32 = Fmt(21);
+        public static readonly Guid P010 = Fourcc("P010"), RGB32 = Fmt(22), ARGB32 = Fmt(21);
         public static readonly Guid H264 = Fourcc("H264"), HEVC = Fourcc("HEVC"), AV1 = Fourcc("AV01"), WMV3 = Fourcc("WMV3");
         public static readonly Guid PCM = Fmt(1), Float = Fmt(3), AAC = Fmt(0x1610), MP3 = Fmt(0x55), WMA = Fmt(0x162);
 

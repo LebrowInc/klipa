@@ -1,0 +1,201 @@
+Gravações do Freesound (https://freesound.org), postas em domínio público (CC0 1.0) por quem gravou. Chegaram pelo FSD50K, da Universitat Pompeu Fabra:
+FSD50K: an Open Dataset of Human-Labeled Sound Events, de Eduardo Fonseca, Xavier Favory, Jordi Pons, Frederic Font e Xavier Serra, https://zenodo.org/records/4060432
+O acervo FSD50K, como conjunto, está sob a Creative Commons Atribuição 4.0 Internacional: https://creativecommons.org/licenses/by/4.0/
+
+O Klipa recortou cada gravação, tirou ronco grave onde não fazia falta, igualou o volume e suavizou o começo e o fim.
+CC0 1.0: https://creativecommons.org/publicdomain/zero/1.0/deed.pt-br
+
+Whoosh curto: "swish Bamboo pole w insect net 04.wav", de ra_gun, https://freesound.org/s/75536/
+Whoosh longo: "Long, Medium Swish.mp3", de deleted_user_6479820, https://freesound.org/s/395019/
+Whoosh de cinema: "Live Swoosh_09.wav", de s-cheremisinov, https://freesound.org/s/402181/
+Whoosh seco: "Live Swoosh_02.wav", de s-cheremisinov, https://freesound.org/s/402182/
+Whoosh grave: "Woosh_Low_Short_01.wav", de moogy73, https://freesound.org/s/425704/
+Whoosh de ar: "Woosh (stick swung in the air)", de Dalesome, https://freesound.org/s/352719/
+Whoosh de espada: "Single Clean Light Sword Whoosh", de deleted_user_6479820, https://freesound.org/s/394877/
+Whoosh de vara: "Quick Swhooshing Noise", de FairhavenCollection, https://freesound.org/s/372899/
+Whoosh de chicote: "whips04.wav", de snowflakes, https://freesound.org/s/72193/
+Whoosh de pano: "Fabric Flap.wav", de akennedybrewer, https://freesound.org/s/389170/
+Whoosh de desenho: "Cartoony whooshes", de BranRainey, https://freesound.org/s/142348/
+Disco voltando: "Vinyl Backspin and Beat Scratch.wav", de ZeSoundResearchInc., https://freesound.org/s/117511/
+Papel rasgando: "Tearing paper.mp3", de liorcali, https://freesound.org/s/155010/
+Fita adesiva: "tearing of tape.wav", de 13GPanska_Langerova_Lucie, https://freesound.org/s/378298/
+Estrondo grave: "Far_Off_Boom_Without_Amplify.wav", de CaCtUs2003, https://freesound.org/s/147583/
+Respiração tensa: "deepbreath.wav", de billipo, https://freesound.org/s/21983/
+Tambor de guerra: "Epic Drum.wav", de Terry93D, https://freesound.org/s/328009/
+Tímpano: "Timpani C2", de Terry93D, https://freesound.org/s/369394/
+Gongo: "Paiste Gong", de LloydEvans09, https://freesound.org/s/185824/
+Gongo pequeno: "Small Gong_Soft Hit_RAW", de cabled_mess, https://freesound.org/s/369428/
+Prato crescendo: "CYMBAL_crescendo1secpeak2MS.WAV", de stomachache, https://freesound.org/s/153401/
+Prato longo: "Cymbals (susp_hit_softmall_roll2_cresc.wav)", de Samulis, https://freesound.org/s/375519/
+Rufar de tambor: "Drum Roll, Please!", de HoBoTrails, https://freesound.org/s/424927/
+Sino de igreja: "Churchbell 2", de derjuli, https://freesound.org/s/426216/
+Trovão seco: "Thunder Clap And Rumble", de Kinoton, https://freesound.org/s/397952/
+Soco de boxe: "PUNCH-BOXING-02.wav", de newagesoup, https://freesound.org/s/348243/
+Soco de kung fu: "Kung Fu punch 4", de peridactyloptrix, https://freesound.org/s/209627/
+Soco na porta: "Punching a Door", de Kodack, https://freesound.org/s/256857/
+Tapa: "Slap_004.wav", de jamesabels, https://freesound.org/s/166970/
+Queda no chão: "BodyFall.wav", de 000600, https://freesound.org/s/187136/
+Tábua caindo: "Wood_Metal_Chain_Smash_Hall.aif", de RutgerMuller, https://freesound.org/s/104003/
+Pancada no metal: "metal-hammer-hit-01.wav", de Vehicle, https://freesound.org/s/319529/
+Martelo na bigorna: "Hammer and anvil", de Duasun, https://freesound.org/s/321889/
+Vidro quebrando: "Glass Smash.wav", de chewiesmissus, https://freesound.org/s/244238/
+Garrafa quebrando: "Bottle Smash", de Roxis_Boy, https://freesound.org/s/401619/
+Galho quebrando: "single small branch snapping, close up, high frequency, H6.wav", de Bini_trns, https://freesound.org/s/354102/
+Gelo estalando: "Ice break", de humanoide7000, https://freesound.org/s/329744/
+Explosão forte: "Deep Explosion", de Kodack, https://freesound.org/s/258195/
+Rojão: "Firework Explosion 1", de fridobeck, https://freesound.org/s/212678/
+Fogos de artifício: "firework.flac", de dwareing, https://freesound.org/s/169172/
+Fogos ao longe: "Distant fireworks on a beach", de zaem, https://freesound.org/s/232285/
+Tiro: "Bryco Arms Model 38 - 1 shot, then dryfire", de AnthonyChan0, https://freesound.org/s/159704/
+Tiro ao longe: "Distant shotgun 1.wav", de moosegravy, https://freesound.org/s/431822/
+Rajada de tiros: "mp40 Near and far.wav", de rakurka, https://freesound.org/s/187534/
+Bala no metal: "Bullet Hit Metal", de coolguy244e, https://freesound.org/s/267893/
+Chuva leve: "01_light_rain_against_closed_windows_indoors.wav", de DrMaysta, https://freesound.org/s/402549/
+Chuva forte: "Heavy Rain Short", de presidentevil4zombie, https://freesound.org/s/241195/
+Chuva na janela: "rain on window.wav", de Northern Rebel, https://freesound.org/s/54964/
+Chuva no telhado: "January rain on a roof.aif", de mmorgaine, https://freesound.org/s/333509/
+Trovoada: "Thunderstorm Tallinn tascam DR 44W_1.wav", de zavoronok, https://freesound.org/s/349489/
+Trovão longe: "Distant Thunder isolated.wav", de dr19, https://freesound.org/s/414064/
+Vento forte: "kitchen window 1 - 3.2.11.wav", de toiletrolltube, https://freesound.org/s/182900/
+Vento assobiando: "Window Whoosh", de junkfood2121, https://freesound.org/s/204347/
+Folhas ao vento: "20131204_leaves2_H2nextXY.wav", de Soundscape_Leuphana, https://freesound.org/s/209620/
+Ondas do mar: "Sea-waves medium 01-090714.wav", de ra_gun, https://freesound.org/s/77467/
+Ondas nas pedras: "Sea-waves gargle gully-090714.wav", de ra_gun, https://freesound.org/s/77466/
+Mar calmo: "Gentle Waves - Quiet Beach 2", de amholma, https://freesound.org/s/376796/
+Riacho: "Babbling Brook.WAV", de believesas, https://freesound.org/s/187293/
+Rio: "RIVER_RAPIDS_AMBIENCE_01.wav", de justingregoire, https://freesound.org/s/205177/
+Cachoeira: "Plitvice Lakes Waterfall.wav", de freesoundjon01, https://freesound.org/s/323397/
+Gota: "Drip_002.wav", de jamesabels, https://freesound.org/s/166951/
+Mergulho: "Splash_005.wav", de jamesabels, https://freesound.org/s/166961/
+Água espirrando: "Double_Splash_001.wav", de jamesabels, https://freesound.org/s/166953/
+Fogueira: "Fire_Wood_Crackle_Dry.WAV", de 29chaza, https://freesound.org/s/418274/
+Fogo estalando: "Fire_Crackle_1.wav", de KieranKeegan, https://freesound.org/s/422742/
+Passarinhos: "Bird Chirps", de shw489, https://freesound.org/s/234391/
+Floresta: "Forest Birds singing", de Maxyspb, https://freesound.org/s/427085/
+Grilo: "CricketFallEveningNov2011.wav", de kvgarlic, https://freesound.org/s/134772/
+Noite com grilos: "Cricket Noises 5.mp3", de kendel, https://freesound.org/s/182206/
+Sapo: "kc_animal_frog-lakeside-penticton-2013.wav", de kayceemixer, https://freesound.org/s/251495/
+Lagoa com sapos: "Frogs Choir.mp3", de vasili081123, https://freesound.org/s/274216/
+Gaivotas: "110717_02 (4) seagull.wav", de toiletrolltube, https://freesound.org/s/174899/
+Cachorro latindo: "Dog Double Bark", de Jace, https://freesound.org/s/155309/
+Cachorro rosnando: "Chihuahuas Fight/Growl", de Mewsel, https://freesound.org/s/208032/
+Fera rosnando: "Growling Beast", de pnthr, https://freesound.org/s/341178/
+Uivo: "dog howling.wav", de simcotter, https://freesound.org/s/115357/
+Gato miando: "catmeow1", de Yoyodaman234, https://freesound.org/s/156643/
+Gato reclamando: "Cat Wants Food", de Oneirophile, https://freesound.org/s/120160/
+Gato ronronando: "loud_cat_purring.wav", de the_semen_incident, https://freesound.org/s/155651/
+Galo: "Rooster Crowing_27112016 [Processed]", de cabled_mess, https://freesound.org/s/391313/
+Cavalo relinchando: "Horse_Whinny.wav", de foxen10, https://freesound.org/s/149024/
+Cavalo bufando: "Horse Snort.wav", de black_trillium, https://freesound.org/s/397236/
+Cavalo galopando: "SRS_Foley_Horse_Galloping.wav", de StephenSaldanha, https://freesound.org/s/165532/
+Cavalo andando: "Horse Clip Clopping Downhill (stereo)", de swiftoid, https://freesound.org/s/182504/
+Ovelhas: "Sheep bleating", de zaem, https://freesound.org/s/362283/
+Cabra: "Goat Sound 2.wav", de Erokia, https://freesound.org/s/188182/
+Corvo: "Crows-Clean_mixdown.wav", de 16coreyn, https://freesound.org/s/389609/
+Abelha: "bee beat.wav", de zedkah, https://freesound.org/s/134813/
+Aplausos: "Applause_2.wav", de BugInTheSYS, https://freesound.org/s/108511/
+Aplausos discretos: "Applause, polite, short, echoey space 2", de peridactyloptrix, https://freesound.org/s/196093/
+Torcida: "Crowd.Yay.Applause.25ppl.Medium.wav", de jessepash, https://freesound.org/s/139971/
+Torcida vibrando: "short cheering burst.aif", de payattention, https://freesound.org/s/82800/
+Amigos comemorando: "3 Men Cheering", de jbeetle, https://freesound.org/s/274510/
+Plateia surpresa: "Crowd gasp.wav", de Adam_N, https://freesound.org/s/324895/
+Risada de plateia: "Audience_Laughing23.wav", de Alcappuccino, https://freesound.org/s/262980/
+Risada de grupo: "Small Crowd Laughing", de snakebarney, https://freesound.org/s/138112/
+Risada: "Female Laugh.wav", de rdneubauer, https://freesound.org/s/93775/
+Risada boba: "laughter 02.aiff", de SoundCollectah, https://freesound.org/s/108928/
+Risada malvada: "evil-laugh.wav", de dlovere, https://freesound.org/s/167571/
+Conversa ao fundo: "restaurant.wav", de cognito perceptu, https://freesound.org/s/174229/
+Suspiro: "satisfiedSigh.wav", de garynoden, https://freesound.org/s/334061/
+Tosse: "cough2", de skxr, https://freesound.org/s/148224/
+Espirro: "Sneeze Male JGray.wav", de JGrayArt, https://freesound.org/s/156843/
+Estalar de dedos: "Finger snap 1", de zmobie, https://freesound.org/s/319812/
+Mastigando: "Eating a Carrot", de iamshort, https://freesound.org/s/181271/
+Mordida crocante: "Eating Crisps", de Sethroph, https://freesound.org/s/334209/
+Bebendo: "Drink Glass Bottle.wav", de JLCWoodhead, https://freesound.org/s/193416/
+Passos na madeira: "footsteps wooden dock low boomy.wav", de lwdickens, https://freesound.org/s/275252/
+Passos na terra: "Footsteps_6_Dirt_shoe.wav", de monte32, https://freesound.org/s/353799/
+Passos no cascalho: "footsteps - gravel 01.wav", de Anthousai, https://freesound.org/s/398778/
+Passos na neve: "Footsteps in snow.wav", de XiiiSamples, https://freesound.org/s/382275/
+Passos nas folhas: "feet in the leaves", de 13F_Panska_Petruzelova_Anna, https://freesound.org/s/379175/
+Correndo: "wood_16c_trekkingshoes_run.wav", de sturmankin, https://freesound.org/s/273402/
+Subindo a escada: "Running Up The Stairs.wav", de RutgerMuller, https://freesound.org/s/51163/
+Porta fechando: "pine door shut - light.wav", de Imitatia Dei, https://freesound.org/s/96471/
+Porta batendo: "Doorslam.wav", de a-row, https://freesound.org/s/131991/
+Porta pesada: "Door of flat close int block of flats.wav", de Adam_N, https://freesound.org/s/324503/
+Porta de correr: "glass-door-slide02.flac", de Aiyumi, https://freesound.org/s/191947/
+Porta de elevador: "escalator door opening", de voho, https://freesound.org/s/319705/
+Rangido: "TubeSqueak04_NTG3.wav", de uwesoundboiz, https://freesound.org/s/109826/
+Batendo na porta: "Door Knock - 12.wav", de Ligidium, https://freesound.org/s/193826/
+Campainha: "DoorBell1.wav", de FrogPrince79, https://freesound.org/s/203944/
+Campainha antiga: "Vintage Doorbell Buzz", de jph298, https://freesound.org/s/407637/
+Chaves: "Keys.wav", de romulofs, https://freesound.org/s/127558/
+Chaves caindo: "keys_dropped.wav", de vibe_crc, https://freesound.org/s/51439/
+Gaveta: "Opening and closing the drawer.mp3", de liorcali, https://freesound.org/s/155008/
+Zíper: "flys unzip zip 003.WAV", de uwesoundboiz, https://freesound.org/s/60392/
+Moedas: "coins from hand into box.wav", de jankisjes, https://freesound.org/s/187145/
+Moeda caindo: "coindrop.wav", de sagetyrtle, https://freesound.org/s/37225/
+Moeda girando: "coin spinning on ceramic plate_2.wav", de tec studios, https://freesound.org/s/362760/
+Cara ou coroa: "coin flip.wav", de Raventhornn, https://freesound.org/s/181189/
+Foto: "350d shutter.wav", de xef6, https://freesound.org/s/61059/
+Câmera antiga: "MrM_OldShutter_Nikon2020.wav", de mrmccormack, https://freesound.org/s/116609/
+Teclado: "Typing External Keyboard 1.wav", de BigKahuna360, https://freesound.org/s/155569/
+Tecla: "MECH-KEYBOARD-02.wav", de newagesoup, https://freesound.org/s/348238/
+Clique de mouse: "Mouse Click", de Sillyslimeball, https://freesound.org/s/333575/
+Máquina de escrever: "Typewriter snippet 01 stereo [loop]", de cabled_mess, https://freesound.org/s/360604/
+Giz na lousa: "Writing on black board", de ta8keiteasy, https://freesound.org/s/231453/
+Canetão no quadro: "Whiteboard marker writing.wav", de PickleJones, https://freesound.org/s/257016/
+Tesoura: "Scissors.wav", de husky70, https://freesound.org/s/157857/
+Papel amassando: "paper crush medium 2.wav", de gynation, https://freesound.org/s/82371/
+Plástico amassando: "Plastic Bag Crunch.wav", de gmodeath, https://freesound.org/s/278122/
+Relógio de parede: "mantelclock.wav", de photog123, https://freesound.org/s/198965/
+Despertador antigo: "alarm clock.aif", de hookhead, https://freesound.org/s/13613/
+Despertador digital: "alarmclockbeeps.aif", de tedthetrumpet, https://freesound.org/s/15813/
+Telefone tocando: "telephone ring.wav", de xyzr_kx, https://freesound.org/s/79440/
+Telefone antigo: "rotary phone ring.wav", de lwdickens, https://freesound.org/s/269380/
+Discando: "old telephone dialing.wav", de blukotek, https://freesound.org/s/245860/
+Bipe de recado: "answering_machine_beep.wav", de pillonoise, https://freesound.org/s/160775/
+Isqueiro: "Lighter", de Kodack, https://freesound.org/s/256308/
+Isqueiro de metal: "zippo_light_5shots.wav", de vibe_crc, https://freesound.org/s/47988/
+Fósforo: "Match Strike, 4x", de Kinoton, https://freesound.org/s/415155/
+Balão estourando: "Pop Balloon 3.wav", de Adam_N, https://freesound.org/s/324529/
+Disco arranhando: "Scratch1.wav", de FrogPrince79, https://freesound.org/s/205984/
+Furadeira: "Power Drill.wav", de powpowrider, https://freesound.org/s/89099/
+Serrote: "handsaw-sawing-wood-01.wav", de Vehicle, https://freesound.org/s/319640/
+Motosserra: "Exterior_Chainsaw.wav", de DJillcom, https://freesound.org/s/157611/
+Copos brindando: "INT CLINK GLASSES.wav", de vhlam, https://freesound.org/s/203172/
+Taça: "Wine Glass Hit Eb4", de spectral9, https://freesound.org/s/255619/
+Servindo bebida: "Pouring Drink Sound Effect by Rea.mp3", de reasanka, https://freesound.org/s/382911/
+Colher na xícara: "coffeeCupAndSpoon_02.wav", de kikuchiyo, https://freesound.org/s/214849/
+Talheres: "Cutlery.wav", de tiptoe84, https://freesound.org/s/155903/
+Gaveta de talheres: "Kitchen Drawer Close 2.wav", de RutgerMuller, https://freesound.org/s/50734/
+Fritura: "BACON FRYING SIZZLE POP.wav", de applauseav, https://freesound.org/s/239639/
+Água fervendo: "Boiling Water.wav", de bcginn, https://freesound.org/s/185711/
+Chaleira: "Boiling Water", de Kinoton, https://freesound.org/s/351274/
+Torneira: "Tap Water Open.aif", de RutgerMuller, https://freesound.org/s/104016/
+Torneira pingando: "Dripping Faucet 3", de derjuli, https://freesound.org/s/418016/
+Descarga: "toilet flush.mp3", de thefinn666, https://freesound.org/s/167429/
+Carro passando: "CAR PASS, Volkswagen Golf, Medium speed, left to right, on gritty country road.wav", de Uganda, https://freesound.org/s/39120/
+Carro ligando: "Car Ignition Key - Engine Starting Running 3.wav", de RutgerMuller, https://freesound.org/s/50896/
+Carro que não pega: "car_engine_won't start.wav", de KRAFTWERK2K1, https://freesound.org/s/32416/
+Acelerando: "Acceleration Sweep - 4062.wav", de Chippy569, https://freesound.org/s/162499/
+Arrancada: "Car Acceleration Drive By.wav", de alexftw123, https://freesound.org/s/152660/
+Buzina: "car_horn.wav", de KRAFTWERK2K1, https://freesound.org/s/32417/
+Porta do carro: "car-door_slam.wav", de KRAFTWERK2K1, https://freesound.org/s/32415/
+Moto: "STE-007_Motorcycle_01.wav", de crop_circles, https://freesound.org/s/74384/
+Moto de corrida: "Motorbike Race Ride By 01.aif", de TicAshfield, https://freesound.org/s/245795/
+Trânsito: "traffic outside car.wav", de RutgerMuller, https://freesound.org/s/50920/
+Rua movimentada: "city_street_distant_siren.wav", de Tgruber, https://freesound.org/s/93110/
+Sirene de polícia: "MISC_Police_Siren_Start_Away_002.wav", de conleec, https://freesound.org/s/159745/
+Ambulância: "Ambulance Siren", de LanDub, https://freesound.org/s/184623/
+Cancela do trem: "Train Barrier Sound Alarm.wav", de jordir, https://freesound.org/s/372871/
+Trem passando: "Train Pass By.wav", de DjangoAltona, https://freesound.org/s/103025/
+Estação de metrô: "130217- AMB_INT - Victoria Station Underground .wav", de vinjatovix, https://freesound.org/s/178459/
+Avião: "Jet Plane 7", de cliftonmcarlson, https://freesound.org/s/251961/
+Caça decolando: "F16 takeoff 2.WAV", de Sandermotions, https://freesound.org/s/276291/
+Helicóptero: "helicopter1.wav", de dwareing, https://freesound.org/s/181071/
+Bicicleta: "Foley Bike 2.wav", de jamesrodavidson, https://freesound.org/s/181137/
+Sino de bicicleta: "BikeBell3.wav", de RoofDog, https://freesound.org/s/78968/
+Britadeira: "Sound FX - Jackhammer.wav", de fauxpress, https://freesound.org/s/42097/
+Obra: "20131204_Construction Area II_Zoom_H2nXY.wav", de Soundscape_Leuphana, https://freesound.org/s/209742/
+
+Os outros efeitos são fabricados pelo próprio programa.

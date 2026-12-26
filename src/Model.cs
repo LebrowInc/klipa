@@ -45,6 +45,8 @@ namespace Klipa
 
         // som
         public double Volume = 1, FadeIn, FadeOut; public bool Mute, VoiceBoost; public double Denoise, Low, Mid, High;
+        // voz: 0 o som como veio, 1 só a voz, 2 a voz com som de estúdio; VozForca é o quanto do resto sai e VozEco o quanto do eco
+        public int Voz; public double VozForca = 1, VozEco = 1;
 
         // texto
         public string Text = ""; public string Font = "Segoe UI"; public double Size = 90; public string Fill = "#FFFFFF", Stroke = "#000000", Box = "#000000";

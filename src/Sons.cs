@@ -1,4 +1,4 @@
-// Os efeitos sonoros da biblioteca. Nenhum é gravação: o programa monta cada um com ruído filtrado, ondas e ressonâncias, então não há direitos a pagar.
+// Os efeitos sonoros da biblioteca. Parte são gravações em domínio público, que vão prontas dentro do Editor (pasta sons); o resto o programa monta com ruído filtrado, ondas e ressonâncias. Nenhum tem direitos a pagar.
 using System;
 using System.Collections.Generic;
 using System.IO;
@@ -6,7 +6,12 @@ using System.Linq;
 
 namespace Klipa
 {
-    public sealed class Efeito { public string Name; public Func<Sons.Tape> Make; }
+    public sealed class Efeito
+    {
+        public string Name, File, Type = "", Words = ""; public Func<Sons.Tape> Make; public double Dur; public bool Face;
+        /// <summary>A forma do som em 36 alturas de 0 a 15, para desenhar.</summary>
+        public byte[] Wave;
+    }
 
     public static class Sons
     {
@@ -92,19 +97,85 @@ namespace Klipa
         static Tape Static() { Tape b = new Tape(1.6, 103); double g = 0.6, to = 0.6; int c = 0; Func<double, double> env = t => { if (c++ % 1500 == 0) to = 0.35 + 0.65 * b.Rnd.NextDouble(); g += (to - g) * 0.002; return g * Math.Min(1, t * 60) * Math.Min(1, Math.Max(0, 1.4 - t) * 30); }; b.Noise(0, 1.4, t => 2300 + 700 * Math.Sin(Pi2 * 1.3 * t), 0.7, env, 'b', null, 0.25); for (int i = 0; i < 70; i++) { double at = b.Rnd.NextDouble() * 1.35, v = 0.3 + 0.7 * b.Rnd.NextDouble(); b.Noise(at, 0.01, t => 3000, 0.9, t => v * Dec(t, 0.0012), 'b', null, 0.2); } b.Add(0, 1.4, Tone(t => 1450 + 500 * Math.Sin(Pi2 * 0.8 * t), t => 0.035)); return b.Cut(350, 'h').Cut(6500, 'l'); }
         static Tape Power(bool on) { Tape b = new Tape(1.9, on ? 107 : 109); double sec = on ? 0.9 : 1.25; Func<double, double> u = t => on ? 1 - Math.Pow(1 - Math.Min(1, t / sec), 2) : 1 - Math.Pow(Math.Min(1, t / sec), 0.6), env = t => Math.Min(1, t * 60) * Math.Min(1, Math.Max(0, sec - t) * (on ? 6 : 9)); for (int i = 0; i < 3; i++) { double det = 1 + (i - 1) * 0.007, p = (i - 1) * 0.5; Filter f = new Filter(); Func<double, double> s = Tone(t => det * Go(32, 330, u(t)), env, Saw(16)); b.Add(0, sec, t => { f.Run(s(t), Go(200, 5200, u(t)), 1.6); return f.Low * 0.4; }, t => p); } b.Add(0, sec, Tone(t => Go(24, 165, u(t)), t => 0.16 * env(t))); if (!on) b.Noise(0, 0.05, t => 1500, 0.9, t => 0.8 * Dec(t, 0.006)); return b.Drive(1.3).Room(0.7, 0.10, 0.5); }
 
-        public static readonly Efeito[] All = {
+        // ---------- cinema ----------
+        static Func<double, double> Sq(int most) { return x => { double s = 0; for (int k = 1; k <= most; k += 2) s += Math.Sin(Pi2 * k * x) / k; return s * 0.8; }; }
+        /// <summary>O metal grave dos trailers: serras empilhadas que abrem de uma vez e vão fechando.</summary>
+        static Tape Braam(double sec, double hz, int seed)
+        {
+            Tape b = new Tape(sec + 2.2, seed); double[] mul = { 0.5, 1, 1.004, 1.5, 2, 2.007, 3 }, vol = { 0.8, 1, 0.9, 0.35, 0.5, 0.45, 0.2 }; for (int i = 0; i < mul.Length; i++) { double m = mul[i], v = vol[i] * 0.3, p = (i % 3 - 1) * 0.6; b.Add(0, sec, Tone(t => hz * m * (1 + 0.012 * Dec(t, 0.05)) * (1 + 0.0015 * Math.Sin(Pi2 * 5.1 * t + m)), t => v * Math.Min(1, t * 35) * Math.Pow(Math.Max(0, 1 - t / sec), 1.3), Saw(i < 3 ? 26 : 16)), t => p); }
+            b.Noise(0, 0.5, t => Go(1800, 200, t / 0.3), 0.8, t => 0.7 * Dec(t, 0.07), 'l'); b.Add(0, 1.4, Tone(t => 34 + 50 * Dec(t, 0.05), t => 0.9 * Dec(t, 0.4) * Math.Min(1, t * 500))); b.Drive(2.4); Filter l = new Filter(), r = new Filter(); for (int i = 0; i < b.N; i++) { double t = (double)i / R, h = 220 + 3600 * Math.Exp(-t / (sec * 0.32)); l.Run(b.L[i], h, 0.8); r.Run(b.Rt[i], h, 0.8); b.L[i] = l.Low; b.Rt[i] = r.Low; } return b.Room(2.2, 0.30, 0.6, 1.4);
+        }
+        static Tape Trailer() { Tape b = Thud(150, 31, 0.6, 5, 0, 1.8, 113, 2.2); Ring(b, 0, 92, new[] { 1, 2.32, 2.76, 4.1, 5.4, 8.9 }, new[] { .5, .4, .35, .22, .16, .08 }, new[] { .9, .7, .6, .4, .3, .15 }, 0.5); b.Noise(0, 1.5, t => Go(6000, 300, t / 0.8), 0.7, t => 0.8 * Dec(t, 0.16) * Math.Min(1, t * 900), 'l'); return b.Drive(1.4).Room(3.2, 0.36, 0.55, 1.6); }
+        /// <summary>Toca de trás para a frente e termina seco, em cima do corte.</summary>
+        static Tape Back(Tape a, double sec) { int n = Math.Min(a.N, (int)(sec * R)); Tape b = new Tape(sec + 0.05, 1); for (int i = 0; i < n; i++) { double f = Math.Min(1, i / (0.3 * R)) * Math.Min(1, (n - i) / 90.0); b.L[i] = a.L[n - 1 - i] * f; b.Rt[i] = a.Rt[n - 1 - i] * f; } return b; }
+        static Tape RiseHit() { Tape a = Riser(2.4, 127), h = Trailer(), b = new Tape(7, 1); for (int i = 0; i < b.N; i++) { int k = i - (int)(2.42 * R); if (i < a.N) { b.L[i] = a.L[i] * 0.55; b.Rt[i] = a.Rt[i] * 0.55; } if (k >= 0 && k < h.N) { b.L[i] += h.L[k]; b.Rt[i] += h.Rt[k]; } } return b; }
+        static Tape Dread()
+        {
+            const double S = 11; Tape b = new Tape(S + 1.5, 131); Func<double, double> env = t => Math.Min(1, t / 2.2) * Math.Min(1, Math.Max(0, S - t) / 2.2); double[] hz = { 36.7, 55, 58.3, 73.6, 77.8, 116.5, 233.8, 247.1 }, v = { .8, .5, .42, .3, .26, .16, .05, .045 };
+            for (int i = 0; i < hz.Length; i++) { double f = hz[i], g = v[i] * 0.5, w = 0.05 + 0.031 * i, p = Math.Sin(i * 2.1) * 0.7; b.Add(0, S, Tone(t => f * (1 + 0.0025 * Math.Sin(Pi2 * w * t * 3 + i)), t => g * env(t) * (0.65 + 0.35 * Math.Sin(Pi2 * w * t + i * 1.7)), Saw(i < 2 ? 5 : 9)), t => p); }
+            b.Noise(0, S, t => 300 + 180 * Math.Sin(Pi2 * 0.11 * t), 2.2, t => 0.16 * env(t), 'b'); b.Cut(1500, 'l'); return b.Room(3, 0.35, 0.6, 1.7);
+        }
+        static Tape Scare()
+        {
+            Tape b = new Tape(3.4, 137); double[] n = { 1244.5, 1318.5, 1396.9, 1480, 1864.7, 1975.5, 622.3, 659.3 }; for (int i = 0; i < n.Length; i++) { double f = n[i], p = (i / 3.5 - 1) * 0.8, w = 6.2 + i * 0.23; b.Add(0, 1.7, Tone(t => f * (1 + 0.009 * Math.Sin(Pi2 * w * t)) * (1 + 0.02 * t), t => 0.17 * Math.Min(1, t * 160) * (0.45 + 0.55 * Dec(t, 0.25)) * Math.Min(1, Math.Max(0, 1.7 - t) * 5), Saw(7)), t => p); }
+            b.Add(0, 1.2, Tone(t => 41 + 90 * Dec(t, 0.04), t => 1.0 * Dec(t, 0.3) * Math.Min(1, t * 600))); b.Noise(0, 0.6, t => Go(5000, 700, t / 0.25), 0.8, t => 1.2 * Dec(t, 0.05)); return b.Drive(1.5).Room(1.9, 0.26, 0.4, 1.2);
+        }
+        static Tape Down() { Tape b = new Tape(3.6, 139); Func<double, double> u = t => t / 2.6, env = t => Math.Min(1, t * 40) * Math.Pow(Math.Max(0, 1 - u(t)), 1.6); b.Noise(0, 2.6, t => Go(7000, 160, u(t)), 1.4, t => env(t) * 0.9, 'b'); for (int i = 0; i < 4; i++) { double d = 1 + (i - 1.5) * 0.006, p = (i - 1.5) * 0.5; b.Add(0, 2.6, Tone(t => Go(620, 44, u(t)) * d, t => env(t) * 0.17, Saw(10)), t => p); } return b.Room(1.6, 0.24, 0.5, 1.2); }
+
+        // ---------- jogo ----------
+        static Tape Notes(double[] hz, double[] at, double[] dur, double wave, double air, int seed) { Tape b = new Tape(at.Last() + dur.Last() * 5 + 0.5, seed); for (int i = 0; i < hz.Length; i++) { double f = hz[i], d = dur[i]; b.Add(at[i], Math.Min(d * 5, 3), Tone(t => f, t => 0.42 * Dec(t, d) * Math.Min(1, t * 500), wave > 0 ? Sq((int)wave) : null)); b.Add(at[i], Math.Min(d * 5, 3), Tone(t => f * 2.003, t => 0.12 * Dec(t, d * 0.6) * Math.Min(1, t * 500))); } return b.Room(0.6, air, 0.3, 0.7); }
+        static double Hz(double midi) { return 440 * Math.Pow(2, (midi - 69) / 12); }
+        static Tape Tune(string midi, double step, double dur, double last, double wave, double air, int seed) { double[] n = midi.Split(' ').Select(x => Hz(double.Parse(x))).ToArray(); return Notes(n, n.Select((x, i) => i * step).ToArray(), n.Select((x, i) => i == n.Length - 1 ? last : dur).ToArray(), wave, air, seed); }
+        static Tape Jump() { Tape b = new Tape(0.5, 149); b.Add(0, 0.26, Tone(t => Go(240, 820, Math.Pow(t / 0.24, 0.7)), t => 0.5 * Math.Min(1, t * 400) * Math.Min(1, Math.Max(0, 0.26 - t) * 14), Sq(9))); return b.Room(0.2, 0.05, 0.5, 0.5); }
+        static Tape Laser() { Tape b = new Tape(0.7, 151); b.Add(0, 0.34, Tone(t => Go(3400, 190, Math.Pow(t / 0.32, 0.6)), t => 0.6 * Dec(t, 0.11) * Math.Min(1, t * 900), Saw(6))); b.Add(0, 0.34, Tone(t => Go(3440, 170, Math.Pow(t / 0.32, 0.6)), t => 0.35 * Dec(t, 0.09) * Math.Min(1, t * 900), Sq(5))); b.Noise(0, 0.05, t => 5000, 0.8, t => 0.4 * Dec(t, 0.008)); return b.Room(0.35, 0.10, 0.4, 0.7); }
+        static Tape Crunch() { Tape b = new Tape(1.1, 157); double hold = 0; int c = 0; b.Add(0, 0.85, t => { int step = (int)(3 + 34 * t); if (c++ % step == 0) hold = b.Rnd.NextDouble() * 2 - 1; return hold * 0.8 * Dec(t, 0.22); }); b.Add(0, 0.3, Tone(t => 50 + 160 * Dec(t, 0.05), t => 0.6 * Dec(t, 0.09), Sq(5))); return b; }
+
+        // ---------- avisos ----------
+        static Tape Buzzer() { Tape b = new Tape(1.3, 163); foreach (double f in new[] { 116.5, 117.6, 233.6 }) b.Add(0, 0.95, Tone(t => f, t => 0.34 * Math.Min(1, t * 160) * Math.Min(1, Math.Max(0, 0.95 - t) * 40), Sq(21))); b.Cut(3800, 'l'); return b.Drive(1.6).Cut(70, 'h').Room(0.4, 0.08, 0.5, 0.8); }
+        static Tape Count() { Tape b = new Tape(4.1, 167); for (int i = 0; i < 4; i++) { double f = i < 3 ? 880 : 1760, d = i < 3 ? 0.13 : 0.55; b.Add(i, d, Tone(t => f, t => 0.5 * Math.Min(1, Math.Min(t, d - t) * 220))); b.Add(i, d, Tone(t => f * 2, t => 0.08 * Math.Min(1, Math.Min(t, d - t) * 220))); } return b.Room(0.3, 0.06, 0.4, 0.6); }
+        static Tape Radio()
+        {
+            Tape b = new Tape(3.6, 173); double[] st = { 0.55, 1.35, 2.35 }; Func<double, double> near = t => st.Max(x => Bell(t, x, 0.09, 0.14)); b.Noise(0, 3.4, t => 1500 + 900 * Math.Sin(Pi2 * 0.7 * t), 0.8, t => 0.55 * (1 - 0.85 * near(t)) * Math.Min(1, t * 12) * Math.Min(1, Math.Max(0, 3.4 - t) * 5), 'b', null, 0.15);
+            b.Add(0, 3.4, Tone(t => 300 + 2600 * Math.Abs(Math.Sin(Pi2 * 0.42 * t + 0.4)), t => 0.16 * (1 - near(t)) * (0.4 + 0.6 * Math.Abs(Math.Sin(Pi2 * 1.3 * t))) * Math.Min(1, Math.Max(0, 3.4 - t) * 5))); for (int k = 0; k < 3; k++) { int i = k; double f = new[] { 392, 523.3, 329.6 }[k]; foreach (double m in new[] { 1, 1.26, 1.5 }) { double h = f * m; b.Add(0, 3.4, Tone(t => h, t => 0.16 * Bell(t, st[i], 0.09, 0.14), Saw(5))); } } b.Cut(3300, 'l').Cut(320, 'h'); return b.Drive(1.5);
+        }
+        static Tape Scan() { Tape b = new Tape(1.9, 179); b.Add(0, 1.4, Tone(t => 700 + 1500 * (0.5 - 0.5 * Math.Cos(Pi2 * t / 1.4)), t => 0.28 * Math.Min(1, Math.Min(t, 1.4 - t) * 12) * (0.55 + 0.45 * Math.Sin(Pi2 * 32 * t))), t => 0.8 * Math.Sin(Pi2 * t / 1.4 - 1.57)); b.Noise(0, 1.4, t => 1200 + 2600 * (0.5 - 0.5 * Math.Cos(Pi2 * t / 1.4)), 4, t => 0.35 * Math.Min(1, Math.Min(t, 1.4 - t) * 12)); return b.Room(0.8, 0.16, 0.3); }
+
+        static readonly Dictionary<string, int> order = new Dictionary<string, int>(); static readonly Efeito[] Own = {
             new Efeito { Name = "Vento rápido", Make = () => Whoosh(0.5, 0.21, 330, 3300, 1.1, 1, 0.6) }, new Efeito { Name = "Vento longo", Make = () => Whoosh(1.3, 0.55, 240, 2300, 1.0, 2, 0.7) }, new Efeito { Name = "Chicotada", Make = Whip }, new Efeito { Name = "Sopro grave", Make = Air }, new Efeito { Name = "Passou perto", Make = PassBy }, new Efeito { Name = "Rebobinar", Make = Rewind },
             new Efeito { Name = "Batida", Make = () => Thud(170, 48, 0.16, 1.1, 0.10, 0.9, 19, 1.6) }, new Efeito { Name = "Batida de cinema", Make = () => Thud(120, 34, 0.55, 4.2, 0.34, 1.5, 21, 1.8) }, new Efeito { Name = "Explosão", Make = Boom }, new Efeito { Name = "Metal", Make = Metal }, new Efeito { Name = "Soco", Make = Punch }, new Efeito { Name = "Queda de grave", Make = Drop },
             new Efeito { Name = "Subida", Make = () => Riser(2, 41) }, new Efeito { Name = "Subida longa", Make = () => Riser(4.5, 42) }, new Efeito { Name = "Sucção", Make = Suck }, new Efeito { Name = "Coração", Make = Heart }, new Efeito { Name = "Relógio", Make = Clock },
             new Efeito { Name = "Clique", Make = Click }, new Efeito { Name = "Estalo", Make = Pop }, new Efeito { Name = "Bolha", Make = Bubble }, new Efeito { Name = "Digitação", Make = Typing }, new Efeito { Name = "Câmera", Make = Shutter }, new Efeito { Name = "Sino", Make = BellBig }, new Efeito { Name = "Aviso", Make = () => Chime(new[] { 1318.5, 1760.0 }, new[] { 0, 0.11 }, 0.16, 0.12, 73) }, new Efeito { Name = "Certo", Make = () => Chime(new[] { 659.26, 987.77, 1318.5 }, new[] { 0, 0.09, 0.18 }, 0.13, 0.10, 77) }, new Efeito { Name = "Errado", Make = Wrong }, new Efeito { Name = "Bipe", Make = Beep },
-            new Efeito { Name = "Falha digital", Make = Glitch }, new Efeito { Name = "Estática", Make = Static }, new Efeito { Name = "Ligar", Make = () => Power(true) }, new Efeito { Name = "Desligar", Make = () => Power(false) } };
-        public static readonly string[][] Groups = { new[] { "Passagens", "0", "1", "2", "3", "4", "5" }, new[] { "Impactos", "6", "7", "8", "9", "10", "11" }, new[] { "Tensão", "12", "13", "14", "15", "16" }, new[] { "Toques", "17", "18", "19", "20", "21", "22", "23", "24", "25", "26" }, new[] { "Digital", "27", "28", "29", "30" } };
+            new Efeito { Name = "Falha digital", Make = Glitch }, new Efeito { Name = "Estática", Make = Static }, new Efeito { Name = "Ligar", Make = () => Power(true) }, new Efeito { Name = "Desligar", Make = () => Power(false) },
+            new Efeito { Name = "Braam", Make = () => Braam(2.6, 55, 111) }, new Efeito { Name = "Braam longo", Make = () => Braam(4.6, 43.65, 112) }, new Efeito { Name = "Batida de trailer", Make = Trailer }, new Efeito { Name = "Batida ao contrário", Make = () => Back(Trailer(), 2.2) }, new Efeito { Name = "Subida com batida", Make = RiseHit }, new Efeito { Name = "Descida", Make = Down }, new Efeito { Name = "Tensão de fundo", Make = Dread }, new Efeito { Name = "Susto", Make = Scare },
+            new Efeito { Name = "Moeda de jogo", Make = () => Tune("79 86", 0.07, 0.05, 0.2, 7, 0.06, 141) }, new Efeito { Name = "Pulo", Make = Jump }, new Efeito { Name = "Escolha", Make = () => Tune("76 81", 0.045, 0.03, 0.06, 5, 0.05, 142) }, new Efeito { Name = "Poder extra", Make = () => Tune("60 64 67 71 72 76 79 83 84", 0.052, 0.06, 0.24, 9, 0.12, 143) }, new Efeito { Name = "Subiu de nível", Make = () => Tune("67 71 74 79 83 86", 0.085, 0.12, 0.45, 5, 0.2, 144) }, new Efeito { Name = "Vitória", Make = () => Tune("65 65 65 69 72 69 77", 0.13, 0.11, 0.55, 9, 0.2, 145) }, new Efeito { Name = "Fim de jogo", Make = () => Tune("67 63 60 58 55 48", 0.21, 0.17, 0.5, 9, 0.16, 146) }, new Efeito { Name = "Laser", Make = Laser }, new Efeito { Name = "Explosão de jogo", Make = Crunch },
+            new Efeito { Name = "Notificação", Make = () => Chime(new[] { 987.8, 1480.0 }, new[] { 0, 0.09 }, 0.13, 0.10, 147) }, new Efeito { Name = "Mensagem", Make = () => Chime(new[] { 1174.7, 880.0, 1568.0 }, new[] { 0, 0.07, 0.14 }, 0.10, 0.08, 148) }, new Efeito { Name = "Campainha de erro", Make = Buzzer }, new Efeito { Name = "Contagem", Make = Count }, new Efeito { Name = "Sintonizando rádio", Make = Radio }, new Efeito { Name = "Varredura", Make = Scan } };
+        public static readonly Efeito[] All = Join();
+        /// <summary>Os tipos, na ordem da tela.</summary>
+        public static readonly string[] Types = All.Where(e => e.Type != "").Select(e => e.Type).Distinct().OrderBy(t => Array.FindIndex(table, x => x.Split('|')[0] == t)).ToArray();
+        static string[] table;
+        /// <summary>Junta os que o programa fabrica com as gravações, pelo catálogo sons/efeitos.txt. O Recorder não leva o catálogo.</summary>
+        static Efeito[] Join()
+        {
+            List<Efeito> l = new List<Efeito>(Own); table = new string[0]; using (Stream s = typeof(Sons).Assembly.GetManifestResourceStream("som/efeitos.txt")) if (s != null) table = new StreamReader(s, System.Text.Encoding.UTF8).ReadToEnd().Split('\n').Where(x => x.Length > 0 && x[0] != '#').ToArray();
+            for (int i = 0; i < table.Length; i++) { string[] p = table[i].TrimEnd('\r').Split('|'); bool face = p[1][0] == '*'; string n = face ? p[1].Substring(1) : p[1]; Efeito e = p[2] == "" ? Own.First(x => x.Name == n) : new Efeito { Name = n, File = p[2] }; if (p[2] != "") l.Add(e); e.Type = p[0]; e.Face = face; e.Dur = double.Parse(p[3], System.Globalization.CultureInfo.InvariantCulture); e.Wave = p[4].Select(x => (byte)Convert.ToInt32(x.ToString(), 16)).ToArray(); e.Words = p[5]; order[e.Name] = i; } return l.ToArray();
+        }
+        public static List<int> Of(string type) { return Enumerable.Range(0, All.Length).Where(i => All[i].Type == type).OrderBy(i => order[All[i].Name]).ToList(); }
+        public static int Face(string type) { return Array.FindIndex(All, e => e.Type == type && e.Face); }
+        /// <summary>Minúsculas e sem acento, para a busca achar "trovao" e "Trovão".</summary>
+        static string Bare(string s) { return new string(s.ToLowerInvariant().Normalize(System.Text.NormalizationForm.FormD).Where(c => System.Globalization.CharUnicodeInfo.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.NonSpacingMark).ToArray()); }
+        /// <summary>Todas as palavras têm de aparecer. Primeiro quem tem no nome, depois quem tem nas palavras parecidas e no tipo.</summary>
+        public static List<int> Find(string what)
+        {
+            string[] q = Bare(what).Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); if (q.Length == 0) return new List<int>(); List<KeyValuePair<int, int>> r = new List<KeyValuePair<int, int>>();
+            for (int i = 0; i < All.Length; i++) { Efeito e = All[i]; if (e.Type == "") continue; string n = " " + Bare(e.Name), w = " " + Bare(e.Words + " " + e.Type); int sum = 0; foreach (string x in q) { int v = n.StartsWith(" " + x) ? 0 : n.Contains(" " + x) ? 1 : w.Contains(" " + x) ? 3 : x.Length > 2 && n.Contains(x) ? 4 : 99; sum = Math.Max(sum, v); } if (sum < 99) r.Add(new KeyValuePair<int, int>(sum, i)); }
+            return r.OrderBy(x => x.Key).ThenBy(x => order[All[x.Value].Name]).Select(x => x.Value).ToList();
+        }
 
-        /// <summary>A pasta 1 é a primeira versão destes sons: se um deles mudar um dia, muda a pasta, e o projeto antigo continua igual.</summary>
-        public static string PathOf(int i) { return Path.Combine(Music.Dir, "Efeitos", "1", All[i].Name + ".wav"); }
+        /// <summary>As pastas 1 e 2 são a primeira versão destes sons: se um deles mudar um dia, muda a pasta, e o projeto antigo continua igual.</summary>
+        public static string PathOf(int i) { return All[i].File != null ? Path.Combine(Music.Dir, "Efeitos", "2", All[i].Name + ".m4a") : Path.Combine(Music.Dir, "Efeitos", "1", All[i].Name + ".wav"); }
         static readonly object gate = new object();
-        public static string Ensure(int i) { lock (gate) { string p = PathOf(i); if (File.Exists(p)) return p; Directory.CreateDirectory(Path.GetDirectoryName(p)); string t = p + ".tmp"; float[] b = All[i].Make().Finish(); using (WavWriter w = new WavWriter(t)) w.Write(b, b.Length / 2); File.Move(t, p); return p; } }
+        public static string Ensure(int i) { lock (gate) { string p = PathOf(i); if (File.Exists(p)) return p; Directory.CreateDirectory(Path.GetDirectoryName(p)); string t = p + ".tmp"; if (All[i].File != null) using (Stream s = typeof(Sons).Assembly.GetManifestResourceStream("som/" + All[i].File + ".m4a")) using (FileStream w = File.Create(t)) s.CopyTo(w); else { float[] b = All[i].Make().Finish(); using (WavWriter w = new WavWriter(t)) w.Write(b, b.Length / 2); } File.Move(t, p); return p; } }
         static int warm;
-        public static void Warm() { if (System.Threading.Interlocked.Exchange(ref warm, 1) == 1) return; System.Threading.Thread t = new System.Threading.Thread(delegate () { for (int i = 0; i < All.Length; i++) try { Ensure(i); } catch (Exception e) { Log.Write("preparar som", e); warm = 0; return; } }); t.IsBackground = true; t.Priority = System.Threading.ThreadPriority.BelowNormal; t.Start(); }
+        public static void Warm() { if (System.Threading.Interlocked.Exchange(ref warm, 1) == 1) return; System.Threading.Thread t = new System.Threading.Thread(delegate () { for (int i = 0; i < Own.Length; i++) try { if (All[i].Type != "") Ensure(i); } catch (Exception e) { Log.Write("preparar som", e); warm = 0; return; } }); t.IsBackground = true; t.Priority = System.Threading.ThreadPriority.BelowNormal; t.Start(); }
     }
 }

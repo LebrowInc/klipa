@@ -343,3 +343,20 @@ float4 Meio(V i) : SV_Target
 }
 // Sem placa de vídeo: só mistura os dois.
 float4 Mistura(V i) : SV_Target { return float4(lerp(t0.SampleLevel(sm, i.uv, 0).rgb, t1.SampleLevel(sm, i.uv, 0).rgb, c[2].z), 1); }
+
+// Vídeo de 10 bits, como o HDR do iPhone, direto do decodificador: t0 = luz, t1 = cor. c[2] = tamanho de origem e de saída; c[3].x = 0 comum, 1 HLG, 2 PQ, 3 cores largas sem HDR; c[3].y = faixa cheia.
+float4 Dez(V i) : SV_Target
+{
+    float2 px = 1 / c[2].xy, k = c[2].xy / c[2].zw * px; float y = 0; float2 q = 0, side = float2(px.x * 0.5, 0); // a cor fica alinhada com a coluna da esquerda
+    if (c[2].x < c[2].z * 1.05) { y = t0.SampleLevel(sm, i.uv, 0).r; q = t1.SampleLevel(sm, i.uv + side, 0).rg; }
+    else { [unroll] for (int a = 0; a < 4; a++) [unroll] for (int b = 0; b < 4; b++) y += t0.SampleLevel(sm, i.uv + (float2(a, b) - 1.5) / 4 * k, 0).r / 16; [unroll] for (int d = 0; d < 4; d++) q += t1.SampleLevel(sm, i.uv + side + (float2(d & 1, d >> 1) - 0.5) / 2 * k, 0).rg / 4; }
+    y *= 65535.0 / 64; q = q * (65535.0 / 64) - 512; if (c[3].y > 0.5) { y /= 1023; q /= 1023; } else { y = (y - 64) / 876; q /= 896; } int mode = (int)c[3].x;
+    if (mode == 0) return float4(saturate(float3(y + 1.5748 * q.y, y - 0.1873 * q.x - 0.4681 * q.y, y + 1.8556 * q.x)), 1);
+    float3 e = saturate(float3(y + 1.4746 * q.y, y - 0.16455 * q.x - 0.57135 * q.y, y + 1.8814 * q.x)); // 1 = branco comum, 203 nits
+    if (mode == 1) { e = e <= 0.5 ? e * e / 3 : (exp((e - 0.55991073) / 0.17883277) + 0.28466892) / 12; e *= pow(max(dot(e, float3(0.2627, 0.6780, 0.0593)), 1e-6), 0.2) * (1000.0 / 203); }
+    else if (mode == 2) { float3 p = pow(e, 1 / 78.84375); e = pow(max(p - 0.8359375, 0) / (18.8515625 - 18.6875 * p), 1 / 0.1593017578125) * (10000.0 / 203); }
+    else e = pow(e, 2.2);
+    e = float3(dot(e, float3(1.6605, -0.5876, -0.0728)), dot(e, float3(-0.1246, 1.1329, -0.0083)), dot(e, float3(-0.0182, -0.1006, 1.1187))); float l = max(Luma(e), 0), low = min(e.r, min(e.g, e.b)); if (low < 0) e = lerp(l, e, l / (l - low));
+    if (mode < 3) { float m = max(e.r, max(e.g, e.b)); if (m > 0.5) { float x = min((m - 0.5) / (1000.0 / 203 - 0.5), 1); float3 each = max(e - 0.5, 0) / (1000.0 / 203 - 0.5); each = min(e, 0.5) + 0.5 * each * 1.1272 / (each + 0.1272); e = lerp(e * (0.5 + 0.5 * x * 1.1272 / (x + 0.1272)) / m, each, 0.5); } } // até a metade não muda; dali para cima o brilho é dobrado para caber na tela
+    return float4(pow(saturate(e), 1 / 2.2), 1);
+}
