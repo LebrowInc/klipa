@@ -1,0 +1,34 @@
+Filme de rolo e os de rolo em Preto e branco (25 filtros)
+Dados: GlassMeter Film Looks, de Glass Works (glass-works.ai). Film simulations from GlassMeter by Glass Works (glass-works.ai).
+Licença: Creative Commons Atribuição 4.0 Internacional, https://creativecommons.org/licenses/by/4.0/
+Original: https://github.com/TrondW/glassmeter-film-looks
+O que o Klipa mudou: os nomes, o formato e a conta, que agora roda num cubo de cor. O grão ficou de fora. A Glass Works não participa do Klipa nem o recomenda.
+
+Brasil (25 filtros)
+Partem das receitas do Instagram.css, de Yan Zhu, inspirado no CSSgram, de Una Kravets.
+Original: https://github.com/picturepan2/instagram.css
+O que o Klipa mudou: os nomes, alguns valores, e as bordas escuras saíram.
+
+Os outros filtros e os efeitos foram feitos para o Klipa.
+
+MIT License
+
+Copyright (c) 2017 Yan Zhu
+
+Permission is hereby granted, free of charge, to any person obtaining a copy
+of this software and associated documentation files (the "Software"), to deal
+in the Software without restriction, including without limitation the rights
+to use, copy, modify, merge, publish, distribute, sublicense, and/or sell
+copies of the Software, and to permit persons to whom the Software is
+furnished to do so, subject to the following conditions:
+
+The above copyright notice and this permission notice shall be included in all
+copies or substantial portions of the Software.
+
+THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF ANY KIND, EXPRESS OR
+IMPLIED, INCLUDING BUT NOT LIMITED TO THE WARRANTIES OF MERCHANTABILITY,
+FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL THE
+AUTHORS OR COPYRIGHT HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER
+LIABILITY, WHETHER IN AN ACTION OF CONTRACT, TORT OR OTHERWISE, ARISING FROM,
+OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
+SOFTWARE.

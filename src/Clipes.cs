@@ -8,7 +8,7 @@ using Microsoft.Win32;
 
 namespace Klipa
 {
-    public sealed class ClipFile { public string Path, Name, Game; public DateTime When; public long Size; }
+    public sealed class ClipFile { public string Path, Name, Game; public DateTime When; public long Size; /* uma partida inteira, e se a pessoa pediu para ela nunca sair */ public bool Match, Kept; }
 
     public static unsafe class Clips
     {
@@ -17,11 +17,12 @@ namespace Klipa
 
         public static List<ClipFile> Scan(string folder)
         {
-            List<ClipFile> r = new List<ClipFile>(); if (!Directory.Exists(folder)) return r; Action<string, string> one = (d, g) => { try { foreach (FileInfo f in new DirectoryInfo(d).GetFiles("*.mp4")) { string n = System.IO.Path.GetFileNameWithoutExtension(f.Name); if (n.StartsWith(".") || g == "" && !n.StartsWith("Clipe ") && !n.StartsWith("Gravação ")) continue; r.Add(new ClipFile { Path = f.FullName, Name = n, Game = g == "" ? "Tela" : g, When = f.LastWriteTime, Size = f.Length }); } } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; Log.Write("listar clipes", e); } };
+            List<ClipFile> r = new List<ClipFile>(); if (!Directory.Exists(folder)) return r; Action<string, string> one = (d, g) => { try { foreach (FileInfo f in new DirectoryInfo(d).GetFiles("*.mp4")) { string n = System.IO.Path.GetFileNameWithoutExtension(f.Name); if (n.StartsWith(".") || g == "" && !n.StartsWith("Clipe ") && !n.StartsWith("Gravação ") && !match.IsMatch(n)) continue; r.Add(new ClipFile { Path = f.FullName, Name = n, Game = g == "" ? "Tela" : g, When = f.LastWriteTime, Size = f.Length, Match = match.IsMatch(n), Kept = n.StartsWith("Partida guardada ") }); } } catch (Exception e) { if (!(e is IOException || e is UnauthorizedAccessException)) throw; Log.Write("listar clipes", e); } };
             one(folder, ""); foreach (string d in Directory.GetDirectories(folder)) { string g = System.IO.Path.GetFileName(d); if (g != "Vozes" && !g.StartsWith(".")) one(d, g); } return r.OrderByDescending(x => x.When).ToList();
         }
         public static bool Trash(string path) { FILEOP o = new FILEOP { F = 3, From = path + "\0\0", Flags = 0x40 | 0x10 | 0x4 | 0x400 | 0x4000 /* sem lixeira naquele disco, o Windows pergunta antes */ }; return SHFileOperation(ref o) == 0 && !File.Exists(path); }
         // ---------- limite de espaço ----------
+        static readonly System.Text.RegularExpressions.Regex match = new System.Text.RegularExpressions.Regex(@"^Partida (guardada )?\d{4}-\d\d-\d\d \d\d-\d\d-\d\d( \(\d+\))?$"); public static bool IsMatch(string path) { return match.IsMatch(System.IO.Path.GetFileNameWithoutExtension(path)); }
         static readonly System.Text.RegularExpressions.Regex auto = new System.Text.RegularExpressions.Regex(@"^(Clipe|Gravação) \d{4}-\d\d-\d\d \d\d-\d\d-\d\d( \(\d+\))?$");
         /// <summary>Os clipes mais antigos que passam do limite, do mais velho para o mais novo. Só entra na conta o que tem o nome que o Recorder deu:
         /// clipe renomeado, corte, clipe usado num projeto do Editor e o mais novo de todos nunca saem.</summary>
@@ -30,7 +31,7 @@ namespace Klipa
             var r = new List<ClipFile>(); if (limitGB <= 0) return r; List<ClipFile> l = Scan(folder).Where(c => auto.IsMatch(c.Name)).OrderBy(c => c.When).ToList(); double sum = l.Sum(c => (double)c.Size), max = limitGB * 1024 * 1024 * 1024; if (sum <= max || l.Count < 2) return r; string used = InProjects(); for (int i = 0; i < l.Count - 1 && sum > max; i++) { if (used.Contains(System.Text.RegularExpressions.Regex.Match(l[i].Name, @"\d.*$").Value)) continue; r.Add(l[i]); sum -= l[i].Size; } return r;
         }
         /// <summary>O texto dos projetos recentes do Editor, para saber que clipes eles usam. Sem conseguir ler, ninguém sai.</summary>
-        static string InProjects()
+        internal static string InProjects()
         {
             var b = new System.Text.StringBuilder(); var files = new List<string> { System.IO.Path.Combine(Log.Dir, "recuperacao.klipa") }; string set = System.IO.Path.Combine(Log.Dir, "ajustes.json"); if (File.Exists(set)) files.AddRange(new System.Web.Script.Serialization.JavaScriptSerializer().Deserialize<Settings>(File.ReadAllText(set, System.Text.Encoding.UTF8)).Recent ?? new List<string>()); foreach (string f in files) if (File.Exists(f) && new FileInfo(f).Length < 64 << 20) b.Append(File.ReadAllText(f, System.Text.Encoding.UTF8)); return b.ToString();
         }

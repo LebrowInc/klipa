@@ -79,7 +79,7 @@ namespace Klipa
             {
                 ClipFile k = c; Image im = new Image { Stretch = Stretch.UniformToFill, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }; Border fr = U.Box(im, "Raise", 5, new Thickness(0)); fr.Clip = new RectangleGeometry(new Rect(0, 0, Cell - 8, 72), 5, 5); Grid box = new Grid { Height = 72, Width = Cell - 8 }; box.Children.Add(fr); BitmapSource got; if (covers.TryGetValue(k.Path, out got)) im.Source = got; else ThreadPool.QueueUserWorkItem(delegate { BitmapSource x = null; try { Com.InitThread(); x = Cover.Of(k.Path, 224, 144); } catch (Exception e) { Log.Write("capa", e); } if (x != null) Dispatcher.BeginInvoke(new Action(delegate { covers[k.Path] = x; im.Source = x; }), DispatcherPriority.Background); });
                 TextBlock plus = U.Glyph("\uE710", 13); Border pb = U.Box(plus, "Pop", 13, new Thickness(0)); plus.HorizontalAlignment = HorizontalAlignment.Center; pb.Width = pb.Height = 26; pb.HorizontalAlignment = HorizontalAlignment.Right; pb.VerticalAlignment = VerticalAlignment.Top; pb.Margin = new Thickness(3); pb.Visibility = Visibility.Collapsed; box.Children.Add(pb);
-                TextBlock n = U.T(k.Game == "Tela" ? "Tela" : k.Game, 12, "Text"), w = U.T(Clips.When(k.When), 11, "Mut"); n.TextWrapping = w.TextWrapping = TextWrapping.NoWrap; n.TextTrimming = w.TextTrimming = TextTrimming.CharacterEllipsis; n.Margin = new Thickness(2, 4, 0, 0); w.Margin = new Thickness(2, 0, 0, 0); StackPanel s = U.V(box, n, w); s.Width = Cell - 8;
+                TextBlock n = U.T(k.Game == "Tela" ? "Tela" : k.Game, 12, "Text"), w = U.T((k.Match ? "Partida, " : "") + Clips.When(k.When), 11, "Mut"); n.TextWrapping = w.TextWrapping = TextWrapping.NoWrap; n.TextTrimming = w.TextTrimming = TextTrimming.CharacterEllipsis; n.Margin = new Thickness(2, 4, 0, 0); w.Margin = new Thickness(2, 0, 0, 0); StackPanel s = U.V(box, n, w); s.Width = Cell - 8;
                 Button b = U.Btn("", () => ed.Fetch(new[] { k.Path }, m => { if (m.Count > 0) { bool one = !ed.P.All.Any(); ed.AddMedia(m, ed.P.Main.Clips.Count == 0 ? 0 : ed.P.Main.Clips.Max(z => z.End), null, false); if (one) win.Line.ZoomFit(); } }), "Bare"); b.Content = s; b.Margin = new Thickness(0, 0, 8, 12); b.ToolTip = k.Name; System.Windows.Automation.AutomationProperties.SetName(b, "Usar clipe " + k.Name); b.MouseEnter += delegate { pb.Visibility = Visibility.Visible; }; b.MouseLeave += delegate { pb.Visibility = Visibility.Collapsed; }; Drag(b, () => "media|" + k.Path, null); g.Children.Add(b);
             }
             return U.V(h, g);
@@ -132,14 +132,13 @@ namespace Klipa
         Border trial; readonly Dictionary<string, Button> fx = new Dictionary<string, Button>();
         void Effects(string kind)
         {
-            bool filter = kind == "filter"; fx.Clear(); StackPanel all = new StackPanel(); if (filter)
-            {
-                List<string> mine = CubeFile.Mine(); if (mine.Count > 0) Group(all, "Seus filtros", mine.Select(f => new[] { kind, "lut:" + f, System.IO.Path.GetFileNameWithoutExtension(f) })); foreach (string[] g in Catalog.FilterGroups) Group(all, g[0], g.Skip(1).Select(n => new[] { kind, n, Catalog.Filters[int.Parse(n)] }));
-                all.Children.Add(U.Head("De fora do Klipa")); Button get = U.IconText("\uE896", "Trazer filtro .cube", win.FilterDialog); get.HorizontalAlignment = HorizontalAlignment.Left; get.Margin = new Thickness(0, 0, 0, 16); all.Children.Add(get);
-            }
-            else foreach (string[] g in Catalog.EffectGroups) Group(all, g[0], g.Skip(1).Select(n => new[] { kind, n, Catalog.EffectName(n) }));
-            Page(null, all); Dock_(null);
+            bool filter = kind == "filter"; fx.Clear(); StackPanel all = new StackPanel(); List<string> mine = filter ? CubeFile.Mine() : new List<string>(); List<string[]> gs = new List<string[]> { new[] { "Destaques" }.Concat(filter ? Catalog.FilterBest : Catalog.EffectBest).ToArray() }; if (mine.Count > 0) gs.Add(new[] { "Seus filtros" }.Concat(mine.Select(f => "lut:" + f)).ToArray()); gs.AddRange(filter ? Catalog.FilterGroups : Catalog.EffectGroups);
+            string at; group.TryGetValue(kind, out at); int on = Math.Max(0, gs.FindIndex(g => g[0] == at)); Group(all, null, gs[on].Skip(1).Select(n => new[] { kind, n, filter ? Catalog.NameOf(n) : Catalog.EffectName(n) }));
+            if (filter && (on == 0 || gs[on][0] == "Seus filtros")) { Button get = U.IconText("\uE896", "Trazer filtro .cube", win.FilterDialog); get.HorizontalAlignment = HorizontalAlignment.Left; get.Margin = new Thickness(0, 8, 0, 16); all.Children.Add(get); }
+            Page(null, all); Dock_(Klipa.Tiles.Chips(gs.Select(g => g[0]), on, filter ? "Filtros: " : "Efeitos: ", i => { ed.EndTrial(); group[kind] = gs[i][0]; Build(); }));
         }
+        /// <summary>O grupo aberto em cada aba. São muitos: aparece um grupo por vez.</summary>
+        readonly Dictionary<string, string> group = new Dictionary<string, string>();
         /// <summary>A lista rola no meio; em cima fica o que filtra a lista e embaixo a faixa do que está sendo experimentado.</summary>
         void Dock_(UIElement top)
         {
@@ -149,9 +148,8 @@ namespace Klipa
         int cutGroup;
         void Cuts()
         {
-            fx.Clear(); WrapPanel names = new WrapPanel { Margin = new Thickness(0, 4, 8, 12), MaxWidth = 460, HorizontalAlignment = HorizontalAlignment.Left }; List<string[]> gs = new List<string[]> { new[] { "Destaques" }.Concat(Catalog.CutBest).ToArray() }; gs.AddRange(Catalog.CutGroups);
-            for (int i = 0; i < gs.Count; i++) { int k = i; Button b = U.Btn(gs[i][0], () => { ed.EndTrial(); cutGroup = k; Build(); }); b.Height = 29; b.Padding = new Thickness(11, 0, 11, 1); b.Margin = new Thickness(0, 0, 5, 5); if (k == cutGroup) { b.SetResourceReference(Control.BackgroundProperty, "Acc"); b.SetResourceReference(Control.ForegroundProperty, "AccText"); } System.Windows.Automation.AutomationProperties.SetName(b, "Transições: " + gs[i][0]); names.Children.Add(b); }
-            StackPanel all = new StackPanel(); Group(all, null, gs[cutGroup].Skip(1).Select(n => new[] { "cut", n, Catalog.CutName(n) })); Page(null, all); Dock_(names);
+            fx.Clear(); List<string[]> gs = new List<string[]> { new[] { "Destaques" }.Concat(Catalog.CutBest).ToArray() }; gs.AddRange(Catalog.CutGroups);
+            StackPanel all = new StackPanel(); Group(all, null, gs[cutGroup].Skip(1).Select(n => new[] { "cut", n, Catalog.CutName(n) })); Page(null, all); Dock_(Klipa.Tiles.Chips(gs.Select(g => g[0]), cutGroup, "Transições: ", i => { ed.EndTrial(); cutGroup = i; Build(); }));
         }
         void Group(StackPanel all, string title, IEnumerable<string[]> items)
         {

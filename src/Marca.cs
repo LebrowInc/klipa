@@ -58,6 +58,8 @@ namespace Klipa
         public Brush Cor { get { return (Brush)GetValue(CorProperty); } set { SetValue(CorProperty, value); } }
         /// <summary>Maior tamanho que a letra pode ter.</summary>
         public double Max { get { return max; } set { if (Math.Abs(max - value) < .5) return; max = value; InvalidateMeasure(); InvalidateVisual(); } }
+        /// <summary>Se couber numa linha só com pelo menos este tamanho, não quebra.</summary>
+        public double OneLine = double.MaxValue;
         /// <summary>Tamanho que a letra ficou depois de caber.</summary>
         public double Used { get { return used; } }
         KeyValuePair<Geometry, double> L(string s) { KeyValuePair<Geometry, double> r; if (cache.TryGetValue(s, out r)) return r; if (cache.Count > 60) cache.Clear(); double w; Geometry g = Letra.Linha(s, Letra.Titulo, Unit, Gap, out w); return cache[s] = new KeyValuePair<Geometry, double>(g, w); }
@@ -69,7 +71,7 @@ namespace Klipa
         protected override Size MeasureOverride(Size a)
         {
             string[] w = text.Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries); if (w.Length == 0) { geo = null; used = max; return new Size(0, max * Lead); } if (w.Length > 9) { w = w.Take(9).ToArray(); w[8] += "…"; }
-            double aw = double.IsInfinity(a.Width) ? 1e6 : a.Width, ah = double.IsInfinity(a.Height) ? 1e6 : a.Height; string[] pick = null; used = 0; for (int n = 1; n <= Math.Min(lines, w.Length); n++) { if (n == 3 && used > max * .5) break; string[] s = Split(w, n); double z = Math.Min(max, Math.Min(aw / s.Max(x => L(x).Value + 3) * Unit, ah / (n * Lead + .1))); if (z >= used) { used = z; pick = s; } }
+            double aw = double.IsInfinity(a.Width) ? 1e6 : a.Width, ah = double.IsInfinity(a.Height) ? 1e6 : a.Height; string[] pick = null; used = 0; for (int n = 1; n <= Math.Min(lines, w.Length); n++) { if (n == 3 && used > max * .5) break; string[] s = Split(w, n); double z = Math.Min(max, Math.Min(aw / s.Max(x => L(x).Value + 3) * Unit, ah / (n * Lead + .1))); if (z >= used) { used = z; pick = s; } if (n == 1 && used >= OneLine) break; }
             used = Math.Max(9, used); geo = pick.Select(x => L(x).Key).ToList(); return new Size(Math.Min(aw, pick.Max(x => L(x).Value) * used / Unit), used * (Lead * pick.Length + (pick[pick.Length - 1].IndexOfAny("gjpqyçQ,".ToCharArray()) >= 0 ? .13 : 0)));
         }
         protected override void OnRender(DrawingContext d)
@@ -82,6 +84,10 @@ namespace Klipa
     public sealed class Logo : FrameworkElement
     {
         public static readonly Brush Creme = Fixed("#FFF4E6"); public static readonly DependencyProperty CorProperty = DependencyProperty.Register("Cor", typeof(Brush), typeof(Logo), new FrameworkPropertyMetadata(Creme, FrameworkPropertyMetadataOptions.AffectsRender)); static Brush Fixed(string s) { Brush b = (Brush)new BrushConverter().ConvertFromString(s); b.Freeze(); return b; }
+        /// <summary>Quem fez o Klipa. Mudou aqui, muda em tudo: telas, instalador e propriedades dos arquivos.</summary>
+        public const string Autor = "LebrowInc", Pagina = "https://github.com/LebrowInc/klipa";
+        /// <summary>O nome de quem fez, com a letra e a luz do Klipa.</summary>
+        public static Logo Assinatura() { LinearGradientBrush m = new LinearGradientBrush(Colors.Transparent, Colors.Black, new Point(0, 0), new Point(.15, 0)); m.Freeze(); return new Logo(Autor, 54, 392, 80, 64, 57, .2, 46, .5) { HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false, OpacityMask = m }.Tinta(); }
         readonly double w, h, x, y, len, k; readonly Geometry g; BitmapSource trail; double made;
         /// <summary>O logo pequeno do alto das janelas.</summary>
         public static Logo Pequeno() { return new Logo("klipa", 36, 168, 60, 64, 43, .2, 30, .5) { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false }.Tinta(); } Logo Tinta() { SetResourceReference(CorProperty, "Brand"); return this; }

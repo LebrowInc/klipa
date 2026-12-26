@@ -51,7 +51,20 @@ Medido com um clipe de CS2: o HEVC ocupou cerca de 20% menos em ação e 80% men
 
 `src/Trilhas.cs` marca as faixas extras como desligadas e do mesmo grupo da principal: todo tocador toca só a mistura. O leitor do Windows lista as faixas em outra ordem, então `MediaFile.SoundStreams` casa cada uma pela taxa de som. Por isso as três taxas precisam ser diferentes. No Editor, "Separar jogo e voz" cria um clipe de som para cada.
 
-### Limite de espaço
+### A partida inteira
+
+A fita já é gravada em pedaços de 12 segundos. Com `Settings.Matches`, ela só deixa de apagar os antigos: durante o jogo não há nada a mais para a placa nem para o processador. Cada pedaço fechado entra em `partida.txt`, então um PC desligado no meio perde no máximo 12 segundos; na próxima abertura, `Recorder.CleanOld` acha a pasta e a partida é montada.
+
+- Quem monta é outro processo (`--montar`, em `src/Partidas.cs`), na menor prioridade do Windows e parando metade do tempo. Nunca começa com um jogo aberto. A imagem é copiada, não recodificada. Medido: 18 minutos e 1,5 GB em 19 segundos, com 2 dos 12 núcleos do Ryzen 5 5600G. Sem as pausas, 4,6 GB levaram 13 segundos.
+- Limite: `MatchLimit`, 20 GB de fábrica. Passou, `Partidas.Trim` apaga as mais antigas de vez. Durante o jogo, o começo da fita sai se ela passar do limite ou se o disco chegar perto de 8 GB livres, contando o espaço para montar.
+- O nome do arquivo diz tudo: `Partida <data>` pode sair, `Partida guardada <data>` nunca sai, e qualquer outro nome é um vídeo da pessoa. Menos de 1 minuto de jogo não vira partida.
+- Cada jogo é uma partida. Trocar de monitor ou de qualidade no meio começa outra.
+
+### O cantinho
+
+`src/Cantinho.cs` é um processo (`--canto`) que só vive enquanto o painel está aberto: abre em cerca de 0,4 segundo e some ao clicar fora. Ele e a janela dizem as mesmas frases (`Falas`) e usam as mesmas capas (`Capas`), que dá para arrastar para uma conversa. O motor continua sem janela nenhuma: parado, ocupa 25 MB e não usa o processador.
+
+### Limite dos clipes
 
 Vem desligado. Com um limite, `Clips.Trim` roda depois de cada clipe salvo e manda os mais antigos para a lixeira. Só entra na conta o que tem o nome que o Recorder deu. Nunca saem: o mais novo, os renomeados, os cortes e os usados em projetos recentes do Editor. Sem lixeira no disco, ou se um projeto não puder ser lido, nada sai. A lixeira também ocupa espaço até ser esvaziada.
 
@@ -84,6 +97,14 @@ Vem desligado. Com um limite, `Clips.Trim` roda depois de cada clipe salvo e man
 - `src/Legendas.cs` reparte as palavras em blocos, lê e grava SRT e faz a legenda seguir a fala quando o vídeo é cortado (`Follow`). `CapStyle` tem os jeitos prontos. Cada legenda é um clipe de texto comum com `Cap` ligado e o tempo de cada palavra em `Words`.
 - `src/CapTela.cs` é a aba e a telinha de baixar.
 
+## Linha do tempo
+
+- Bolinhas (`Dots`, em `src/Timeline.cs`): uma em cada ponta do clipe, no meio da altura. No som mudam `FadeIn` e `FadeOut`; na imagem, no texto e no efeito, a duração da entrada e da saída, e criam um fade se não houver animação. Vídeo com a onda à vista tem as duas. Aparecem no clipe escolhido ou debaixo do ponteiro, em clipes com 68 pontos de largura ou mais. Onde há transição não há bolinha de imagem, porque a transição toma o lugar da animação.
+- Grudar nos cortes (`Settings.Stick`, tecla N): a agulha gruda a 7 pontos de corte, marcador, começo e fim (`Needled`), e o que é arrastado, a 9 (`Snap`). Clipe com menos de 24 pontos na tela não puxa a agulha. Ctrl segurado solta. Não confundir com o ímã da faixa principal (`Project.Magnet`), que fecha os buracos.
+- Tipo de linha do tempo (`Settings.Rows`): 0 vídeo maior, cada tipo com a sua altura; 1 tudo igual, com 60; 2 tudo pequeno, com 28 e sem a onda embaixo do vídeo. Pelo botão ao lado do zoom ou pelo botão direito no vazio.
+- Cor das camadas (`ClipT`, `ClipE`, `ClipF`, `ClipA`, `ClipS`, em `src/Ui.cs`): texto, efeito, filtro, som e voz, todas com a mesma claridade. `L` na frente do nome é a faixa atrás dos clipes; `I`, a onda por cima. O desenho na beirada diz o que há na faixa e vira "..." com o ponteiro em cima.
+- Gota da agulha (`Head`, `OnNeedle`): pega a 11 pontos na régua e a 4 na linha. Por cima dos clipes, a borda, a bolinha e a transição têm a vez; um clique sem arrastar escolhe o clipe de baixo. As mãos (`Mao`) são desenhadas aqui, porque o Windows não tem esses ponteiros.
+
 ## Voz separada
 
 - `src/Voz.cs` tira tudo que não é voz. A rede é a DeepFilterNet3, de Hendrik Schröter (MIT ou Apache 2.0), e roda no mesmo executor de redes do Windows das legendas. Os pesos vão dentro do Editor (`voz/voz.bin`, 4 MB, feito por `ferramentas/voz.js`); licença em `voz/DE-ONDE-VEIO.txt`.
@@ -98,9 +119,16 @@ Vem desligado. Com um limite, `Clips.Trim` roda depois de cada clipe salvo e man
 
 `Arte`, em `src/Marca.cs`, desenha o K em silhueta com a luz por trás. Prateada em repouso e acesa quando algo está ligado: fundo do Recorder, Qualidade, Cartão e instalador. Nenhuma tela usa foto do jogo como fundo.
 
+## Quem fez
+
+`Logo.Autor`, em `src/Marca.cs`, é o nome de quem fez o Klipa. Dali ele vai para a tela inicial do Editor, a página Sobre dos dois programas, o instalador, as propriedades dos arquivos e a lista de aplicativos do Windows. No README e no `build.ps1` (arquivo de licenças) o nome está escrito à parte.
+
 ## Efeitos, filtros, transições, textos e músicas
 
 - Regra da casa: nada brega. O que saiu por isso está em `Catalog.OldFilters` e `Catalog.OldEffects`: some da biblioteca, mas projeto antigo que usa continua igual.
+- Filtros: 178 em 12 grupos. Os 145 mais novos são receitas em `src/filtros.txt`, uma por linha (matriz de cor, curvas, tons de sombra e luz), lidas por `src/Receitas.cs` e transformadas num cubo de cor igual ao de um `.cube`. Filtro novo é uma linha. No projeto, ele é `Filter = 998` com o nome da receita em `Lut`. As origens e licenças estão em `src/filtros-licenca.txt`.
+- Efeitos: 136 em 9 grupos. Os mais novos ficam em `src/efeitos.hlsl`, cada um com uma linha `//# chave | nome | força`, e só rodam quando estão em uso, um depois do outro. O mais pesado custa 3 ms por quadro em 1080p. Efeito novo é uma função e a linha dele.
+- A biblioteca mostra um grupo por vez (`Tiles.Chips`), então a quantidade não pesa na rolagem.
 - Transições: 143, em `src/transicoes/`, uma por arquivo, vindas do gl-transitions (MIT). `ferramentas/transicoes.js` converte de GLSL para HLSL. Nome, grupo, cor e lado ficam em `Catalog`. A transição mora no clipe que entra (`Clip.Cut`) e não muda o tempo do vídeo.
 - Textos prontos: `src/Textos.cs`, separados por uso.
 - Músicas gravadas: `musicas/*.m4a`, em domínio público, com a origem em `musicas/DE-ONDE-VIERAM.txt`. `ferramentas/musica.cs` mede, corta e iguala o volume. As outras cinco são tocadas pelo próprio programa em `src/Music.cs`.
@@ -118,8 +146,8 @@ Vem desligado. Com um limite, `Clips.Trim` roda depois de cada clipe salvo e man
 ## Compilar e testar
 
 - `build.ps1`: compila tudo. Não baixa nada. `-So editor` ou `-So recorder` compila um só; `-SoMotor` compila o testador do motor.
-- `testar.sh`: motor de vídeo e som. A parte 6 é a da voz separada, com uma fala feita por conta.
-- `testar-tela.sh`: janela do Editor, com fotos em `teste/ui`. A parte 3 mede se a agulha anda lisa na velocidade do monitor; a 4 é a das transições; a 5 mede a rolagem das listas; a 6 refaz as fotos de `docs/fotos`; a 7 confere o que entrou na 0.9; a 8, as legendas; a 9 usa o reconhecedor de verdade, com o caminho dele em `KLIPA_FALA` e uma pasta de falas em WAV em `KLIPA_VOZ`. A 10 confere importar, projeto novo e painel do projeto; a 11 mede com arquivos de verdade, um caminho por linha no arquivo de `KLIPA_LISTA`; a 12 é a tela dos efeitos sonoros e a 13, a da voz separada. Com `KLIPA_FALA` e `KLIPA_VOZ`, a parte "fala" do motor também roda.
+- `testar.sh`: motor de vídeo e som. A parte 6 é a da voz separada, com uma fala feita por conta; a 7, a da partida inteira.
+- `testar-tela.sh`: janela do Editor, com fotos em `teste/ui`. A parte 3 mede se a agulha anda lisa na velocidade do monitor; a 4 é a das transições; a 5 mede a rolagem das listas; a 6 refaz as fotos de `docs/fotos`; a 7 confere o que entrou na 0.9; a 8, as legendas; a 9 usa o reconhecedor de verdade, com o caminho dele em `KLIPA_FALA` e uma pasta de falas em WAV em `KLIPA_VOZ`. A 10 confere importar, projeto novo e painel do projeto; a 11 mede com arquivos de verdade, um caminho por linha no arquivo de `KLIPA_LISTA`; a 12 é a tela dos efeitos sonoros, a 13, a da voz separada, a 14, a das bolinhas de surgir e sumir e das faixas iguais, a 15, a de grudar nos cortes, a 16, a da gota da agulha, das cores e dos tipos de linha do tempo, e a 17, a dos filtros e efeitos. Com `KLIPA_FALA` e `KLIPA_VOZ`, a parte "fala" do motor também roda.
 - `testar-rec.sh`: Recorder. As partes 1 e 3 só fotografam as telas; a 2 grava a tela por alguns segundos com um jogo de mentira e apaga os clipes no fim.
 - `testar-instalador.sh`: instala e remove os dois numa pasta de teste, sem mexer no registro.
 - `icone.ps1`: desenha os ícones.

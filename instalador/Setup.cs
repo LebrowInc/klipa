@@ -28,7 +28,9 @@ using Microsoft.Win32;
 #endif
 [assembly: DefaultDllImportSearchPaths(DllImportSearchPath.System32)]
 [assembly: AssemblyProduct("Klipa")]
-[assembly: AssemblyVersion("0.13.0.0")]
+[assembly: AssemblyCompany(Klipa.Logo.Autor)]
+[assembly: AssemblyCopyright("© 2026 " + Klipa.Logo.Autor)]
+[assembly: AssemblyVersion("0.18.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
 namespace Klipa { static class U { public static Brush B(string s) { Brush b = (Brush)new BrushConverter().ConvertFromString(s); b.Freeze(); return b; } } }
@@ -83,7 +85,7 @@ static class Setup
     /// <summary>A pessoa já tinha escolhido abrir junto com o Windows? A atualização silenciosa respeita.</summary>
     static bool Boots() { using (RegistryKey k = Registry.CurrentUser.OpenSubKey(RunKey)) return k != null && k.GetValue("Klipa Recorder") != null; }
     /// <summary>A linha do programa em Aplicativos instalados.</summary>
-    static void Register(App_ p) { using (RegistryKey k = Registry.CurrentUser.CreateSubKey(p.Key)) { Version v = AssemblyName.GetAssemblyName(p.Exe).Version; k.SetValue("DisplayName", p.Name); k.SetValue("DisplayVersion", v.ToString(3)); k.SetValue("Publisher", "Klipa"); k.SetValue("DisplayIcon", p.Exe); k.SetValue("InstallLocation", Dir); k.SetValue("UninstallString", "\"" + p.Out + "\" --remover"); k.SetValue("EstimatedSize", (int)((new FileInfo(p.Exe).Length + new FileInfo(p.Out).Length) / 1024)); k.SetValue("NoModify", 1); k.SetValue("NoRepair", 1); } }
+    static void Register(App_ p) { using (RegistryKey k = Registry.CurrentUser.CreateSubKey(p.Key)) { Version v = AssemblyName.GetAssemblyName(p.Exe).Version; k.SetValue("DisplayName", p.Name); k.SetValue("DisplayVersion", v.ToString(3)); k.SetValue("Publisher", Logo.Autor); k.SetValue("URLInfoAbout", Logo.Pagina); k.SetValue("DisplayIcon", p.Exe); k.SetValue("InstallLocation", Dir); k.SetValue("UninstallString", "\"" + p.Out + "\" --remover"); k.SetValue("EstimatedSize", (int)((new FileInfo(p.Exe).Length + new FileInfo(p.Out).Length) / 1024)); k.SetValue("NoModify", 1); k.SetValue("NoRepair", 1); } }
     /// <summary>Até a versão 0.7 um instalador só cuidava dos dois. O outro programa, se já estava aqui, ganha o próprio jeito de ser removido.</summary>
     static void Part()
     {
@@ -124,7 +126,7 @@ static class Setup
             using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("klipa.ico")) Icon = BitmapFrame.Create(s, BitmapCreateOptions.None, BitmapCacheOption.OnLoad); Title = "Klipa"; Width = W_; Height = H_; ResizeMode = ResizeMode.CanMinimize; WindowStartupLocation = WindowStartupLocation.CenterScreen; Background = black; FontFamily = Letra.Texto; FontWeight = FontWeights.SemiBold; UseLayoutRounding = true;
             WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 64, ResizeBorderThickness = new Thickness(0), GlassFrameThickness = new Thickness(0, 0, 0, 1), CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
             StackPanel r = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 12, 12, 0) }; foreach (string g in new[] { "\uE921", "\uE8BB" }) { bool min = g == "\uE921"; Button b = new Button { Content = new TextBlock { Text = g, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 11, Foreground = paper }, Width = 42, Height = 34, Template = cap, FocusVisualStyle = null, Focusable = false }; AutomationProperties.SetName(b, min ? "Minimizar" : "Fechar"); WindowChrome.SetIsHitTestVisibleInChrome(b, true); b.Click += delegate { if (min) WindowState = WindowState.Minimized; else Close(); }; r.Children.Add(b); }
-            Grid all = new Grid { Background = black }; all.Children.Add(back); all.Children.Add(Col); all.Children.Add(r); Content = all; PreviewKeyDown += (o, e) => { if (e.Key == System.Windows.Input.Key.Escape) Close(); }; Acender(false);
+            Grid all = new Grid { Background = black }; all.Children.Add(back); all.Children.Add(Col); all.Children.Add(r); TextBlock by = Say("Criado por " + Logo.Autor, 14, soft); by.Width = 384; by.HorizontalAlignment = HorizontalAlignment.Right; by.VerticalAlignment = VerticalAlignment.Bottom; by.Margin = new Thickness(0, 0, 52, 24); all.Children.Add(by); Content = all; PreviewKeyDown += (o, e) => { if (e.Key == System.Windows.Input.Key.Escape) Close(); }; Acender(false);
         }
         public void Acender(bool on) { string k = on ? "acesa" : "prata"; Arte.Pedir(k, false, () => new[] { Arte.K(W_ * 2, H_ * 2, 1250, 215, 985, on, on ? 1 : .8, 0, .82) }, a => back.Mostrar(k, a[0])); }
         /// <summary>Troca o que está na coluna, com uma passagem curta.</summary>

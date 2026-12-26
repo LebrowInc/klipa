@@ -154,7 +154,7 @@ namespace Klipa
         public void Split()
         {
             List<Clip> s = P.All.Where(c => time > c.Start + 0.02 && time < c.End - 0.02 && !P.TrackOf(c).Locked).ToList(); List<Clip> k = s.Where(c => Sel.Contains(c.Id)).ToList(); if (k.Count == 0) { k = s.Where(c => P.TrackOf(c).Main).ToList(); if (k.Count == 0) k = s; } if (k.Count == 0) { Say("A agulha não está em cima de um clipe.", false); return; }
-            var ids = new List<string>(); Edit(delegate { foreach (Clip c in k) { Clip r = P.Split(c, Snapped(time) > c.Start + 0.02 && Snapped(time) < c.End - 0.02 ? Snapped(time) : time); if (r != null) ids.Add(r.Id); } }); SelectMany(ids);
+            /* parada em cima de outro corte, corta exatamente nele; senão, no quadro mais perto */ double at = P.All.Any(c => Math.Abs(c.Start - time) < 1e-4 || Math.Abs(c.End - time) < 1e-4) ? time : Snapped(time); var ids = new List<string>(); Edit(delegate { foreach (Clip c in k) { Clip r = P.Split(c, at > c.Start + 0.02 && at < c.End - 0.02 ? at : time); if (r != null) ids.Add(r.Id); } }); SelectMany(ids);
         }
         public void TrimTo(bool left)
         {

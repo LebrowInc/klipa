@@ -18,7 +18,7 @@ namespace Klipa
 {
     public sealed class RecState
     {
-        public bool On, Running, Frozen, Long, Saving, Hidden; public string Error = "", Game = "", Exe = "", Dir = "", Last = "", Encoder = "", KeyError = ""; public double Have, Max, Now, LongFor; public float Sys, Mic; public double[] Frames = new double[0]; public int Serial, W, H; public string Seen = "", Near = "";
+        public bool On, Running, Frozen, Long, Saving, Hidden; public string Error = "", Game = "", Exe = "", Dir = "", Last = "", Encoder = "", KeyError = ""; public double Have, Max, Now, LongFor; public float Sys, Mic; public double[] Frames = new double[0]; public int Serial, W, H; public string Seen = "", Near = "", Making = ""; /* segundos da partida até agora */ public double Match;
     }
     public sealed class RecAsk { public string C = "estado", T = ""; public double A, B; }
 
@@ -58,7 +58,7 @@ namespace Klipa
         Agent(bool t)
         {
             test = t; CreateHandle(new CreateParams { Caption = "Klipa Recorder motor", Parent = IntPtr.Zero }); SynchronizationContext.SetSynchronizationContext(ui = new WindowsFormsSynchronizationContext()); S = LoadSettings(); MF.Startup(); Keys_(); if (!test) Tray();
-            ThreadPool.QueueUserWorkItem(delegate { Recorder.CleanOld(Path.Combine(Log.Dir, "Gravando")); }); Wire.Serve(Answer, () => quit); tick.Tick += delegate { try { Tick(); } catch (Exception e) { Log.Write("vigia", e); } }; tick.Start(); Listen(); Tick();
+            ThreadPool.QueueUserWorkItem(delegate { List<string> lost = Recorder.CleanOld(Path.Combine(Log.Dir, "Gravando")); if (lost.Count > 0) ui.Post(delegate { foreach (string d in lost) Keep(d); }, null); }); Wire.Serve(Answer, () => quit); tick.Tick += delegate { try { Tick(); } catch (Exception e) { Log.Write("vigia", e); } }; tick.Start(); Listen(); Tick();
         }
         /// <summary>Na primeira vez aproveita o que a pessoa já tinha escolhido no Klipa.</summary>
         public static Settings LoadSettings()
@@ -75,7 +75,7 @@ namespace Klipa
             if (g != null) { seenAt = now; if (game == null || game.Pid != g.Pid) Enter(g); else { game.Wnd = g.Wnd; game.Monitor = g.Monitor; game.Sure |= g.Sure; } } else if (game != null && Over(now, pid)) Leave(now);
             if (game == null) { string p = Games.PathOf(pid); if (p != "" && Path.IsPathRooted(p) && Games.Plain(p)) seen = p; Game o = S.Replay ? Games.Behind(S) : null; near = o == null ? "" : o.Name; } else near = "";
             if (R != null) R.Hidden = S.HideOutside && S.OnlyGames && game != null && !wantLong && pid != game.Pid && Native.MonitorFromWindow(fg, 2) == game.Monitor;
-            Sync(); if (!S.Replay && !wantLong && !saving && R == null && (now - polled).TotalSeconds > 6 && (bubble == null || !bubble.Up)) Exit();
+            Sync(); Make();
             if (tray != null) { string t = "Klipa Recorder: " + (R != null && R.Running ? (game != null ? "gravando " + game.Name : "gravando") : S.Replay ? "esperando um jogo" : "Live Screen desligada"); if (t.Length > 63) t = t.Substring(0, 63); if (tray.Text != t) tray.Text = t; }
             int pace = game != null || R != null || wantLong || soon || now < graceEnd ? 1000 : 4000; if (tick.Interval != pace) tick.Interval = pace; // sem jogo, quem avisa é o Windows; o relógio só confere de vez em quando
         }
@@ -86,7 +86,7 @@ namespace Klipa
             if (!Games.Alive(game)) { if (Games.PathOf(game.Pid) != game.Exe) return true; if (goneAt == DateTime.MaxValue) goneAt = now; return (now - goneAt).TotalSeconds > 12; } goneAt = DateTime.MaxValue;
             return !game.Sure && (now - seenAt).TotalSeconds > (pid == game.Pid ? 12 : Grace);
         }
-        void Leave(DateTime now) { lastGame = game.Name; game = null; goneAt = DateTime.MaxValue; graceEnd = now.AddSeconds(Grace); }
+        void Leave(DateTime now) { if (R != null) { R.EndMatch(); over = R.Dir; } lastGame = game.Name; game = null; goneAt = DateTime.MaxValue; graceEnd = now.AddSeconds(Grace); }
 
         // O Windows avisa quando a janela da frente muda, sem entrar em nenhum programa. Assim a espera não gasta nada.
         delegate void Heard(IntPtr hook, uint ev, IntPtr h, int obj, int child, uint thread, uint time); [DllImport("user32.dll")] static extern IntPtr SetWinEventHook(uint from, uint to, IntPtr mod, Heard f, uint pid, uint thread, uint flags); [DllImport("user32.dll")] static extern bool UnhookWinEvent(IntPtr h);
@@ -102,12 +102,36 @@ namespace Klipa
             DateTime now = DateTime.UtcNow; bool want = wantLong || S.Replay && (!S.OnlyGames || game != null || now < graceEnd && R != null);
             if (R != null && R.Error != null) { error = R.Error; Drop(); wantLong = false; retryAt = now.AddSeconds(5); return; }
             if (!want) { if (R != null && !saving) Drop(); return; }
-            if (R != null && !wantLong && S.OnlyGames && game == null) { if (R.ManualFrom < 0 && !saving) R.Freeze(); return; } if (R != null && R.Frozen) { if (saving) return; Drop(); }
+            if (R != null && !wantLong && S.OnlyGames && game == null) { if (R.ManualFrom < 0 && !saving) { R.EndMatch(); R.Freeze(); if (R.Match != null && R.Closed) Keep(R.Dir); } return; } if (R != null && R.Frozen) { if (saving) return; Drop(); }
+            if (R != null && !wantLong && !saving && S.Matches && (game != null ? R.Match != game.Name || R.Dir == over : R.Match != null && now >= graceEnd)) Drop(); // cada jogo na sua partida
             IntPtr mon = game != null ? game.Monitor : IntPtr.Zero; if (R != null && mon != IntPtr.Zero && rMon != IntPtr.Zero && mon != rMon && !wantLong && !saving) Drop();
-            if (R == null && now >= retryAt) { RecordOptions o = S.Record(); o.Frames = true; o.Monitor = rMon = mon; o.Buffer = Path.Combine(Log.Dir, "Gravando"); try { R = new Recorder(o); error = ""; } catch (Exception e) { Log.Write("começar a gravar", e); error = e.Message; retryAt = now.AddSeconds(10); } }
+            if (R == null && now >= retryAt) { RecordOptions o = S.Record(); o.Frames = true; o.Monitor = rMon = mon; o.Buffer = Path.Combine(Log.Dir, "Gravando"); o.Match = S.Matches && game != null ? game.Name : null; o.MatchLimit = S.MatchLimit; try { R = new Recorder(o); error = ""; } catch (Exception e) { Log.Write("começar a gravar", e); error = e.Message; retryAt = now.AddSeconds(10); } }
             if (R != null && R.Running) { error = ""; if (wantLong && R.ManualFrom < 0) { R.ManualFrom = R.Now; Say(new Sticker.Card { Title = "Gravando", Dot = true, Keys = Teclas.Pretty(S.HotRec), Sub = "encerra" }, 3000); } }
         }
-        void Drop() { Recorder r = R; R = null; if (r != null) ThreadPool.QueueUserWorkItem(delegate { r.Dispose(); r = null; GC.Collect(); }); }
+        void Drop() { Recorder r = R; R = null; if (r != null) ThreadPool.QueueUserWorkItem(delegate { r.Dispose(); if (r.Match != null) { string d = r.Dir; ui.Post(delegate { Keep(d); }, null); } r = null; GC.Collect(); }); }
+
+        // ---------------- a partida inteira ----------------
+        readonly List<string> line = new List<string>(), done = new List<string>(); string making = "", makingGame = "", over = ""; volatile Process child;
+        /// <summary>Põe os pedaços na fila para virar um arquivo só.</summary>
+        void Keep(string dir) { if (done.Contains(dir)) { Wipe(dir); return; } if (dir != making && !line.Contains(dir)) line.Add(dir); Make(); }
+        static void Wipe(string d) { ThreadPool.QueueUserWorkItem(delegate { try { if (Directory.Exists(d)) Directory.Delete(d, true); } catch (Exception e) { Log.Write("apagar pedaços da partida", e); } }); }
+        /// <summary>Monta uma por vez, com a menor prioridade, e nunca começa com um jogo aberto.</summary>
+        void Make()
+        {
+            if (making != "" || line.Count == 0 || game != null || wantLong || saving || quit) return; string d = line[0]; double min = test ? 3 : Partidas.Curta; line.RemoveAt(0); making = d; string pic = Peek();
+            Thread t = new Thread(delegate ()
+            {
+                string f = null, err = null, name = ""; double len = 0; try { using (Recorder r = Recorder.Open(d)) { name = r.Match; len = r.MatchFor; } ui.Post(delegate { if (len >= min) makingGame = name; }, null); f = Partidas.Ready(d); if (f == null) { using (Process p = Process.Start(new ProcessStartInfo(System.Reflection.Assembly.GetExecutingAssembly().Location, "--montar \"" + d + "\"" + RecApp.Dados) { UseShellExecute = false, CreateNoWindow = true })) { child = p; p.WaitForExit(); child = null; } f = Partidas.Ready(d); if (f == null) err = "não montou"; } if (f == "") f = null; } catch (Exception e) { Log.Write("montar a partida", e); err = e.Message; }
+                ui.Post(delegate
+                {
+                    making = makingGame = ""; if (err == null || Tried(d)) { done.Add(d); if (R != null && R.Dir == d) R.NoMatch(); else Wipe(d); }
+                    if (f != null) { last = f; serial++; if (game == null) Say(new Sticker.Card { Title = "Partida guardada", Sub = Teclas.Span(len) + " de " + name, Pic = pic }, 3600); }
+                    if (leaving) Exit(); else Make();
+                }, null);
+            }); t.IsBackground = true; t.Start();
+        }
+        /// <summary>Falhou três vezes: não adianta insistir.</summary>
+        static bool Tried(string d) { try { string f = Path.Combine(d, "tentativas.txt"); int n = File.Exists(f) ? File.ReadAllLines(f).Length : 0; File.AppendAllText(f, DateTime.Now.ToString("s") + "\n"); return n >= 2; } catch (Exception) { return !Directory.Exists(d); } }
 
         // ---------------- salvar ----------------
         string Where() { return Path.Combine(S.ClipFolder, Games.Folder(game != null ? game.Name : DateTime.UtcNow < graceEnd ? lastGame : "Tela")); }
@@ -152,12 +176,14 @@ namespace Klipa
                         case "jogo": Games.Mark(S, q.T, 1); S.Save(); Tick(); break;
                         case "automatico": Games.Mark(S, q.T, -1); S.Save(); Recheck(); break;
                         case "naojogo": Games.Mark(S, q.T, 0); S.Save(); Recheck(); break;
+                        case "cantofoi": cantoEnd = DateTime.UtcNow; break;
+                        case "fechou": if (!S.SaidTray && !test) { S.SaidTray = true; S.Save(); if (bubble == null) bubble = new Sticker(); bubble.Show(new Sticker.Card { Title = "O Klipa continua aqui", Sub = "no cantinho, perto do relógio" }, IntPtr.Zero, 4200, 3); } break;
                         case "soltar": paused = true; Free_(); break;
                         case "teclas": paused = false; Keys_(); break;
                         case "livre": keyError = Teclas.Register(Handle, 9, q.T) ? "" : q.T; Native.UnregisterHotKey(Handle, 9); break;
                         case "aviso": Say(new Sticker.Card { Title = "Clipe salvo", Sub = "O cartão aparece assim", Pic = Peek() }, 3600); if (S.ClipSound) Clack(); break;
                         case "fingir": if (test) { Games.Pretend = (IntPtr)(long)q.A; Tick(); } break;
-                        case "sair": ui.Post(delegate { Exit(); }, null); break;
+                        case "sair": ui.Post(delegate { Exit(true); }, null); break;
                     }
                 }
                 catch (Exception e) { Log.Write("pedido " + q.C, e); error = e.Message; }
@@ -165,17 +191,17 @@ namespace Klipa
             }, null); return r;
         }
         /// <summary>A pessoa mudou a lista: o programa de agora ainda conta como jogo?</summary>
-        void Recheck() { if (game != null && Games.Judge(game.Exe, S) == 0) { game = null; graceEnd = DateTime.MinValue; } Tick(); }
+        void Recheck() { if (game != null && Games.Judge(game.Exe, S) == 0) { if (R != null) R.NoMatch(); game = null; graceEnd = DateTime.MinValue; } Tick(); }
         void Adjust(Settings n)
         {
-            string a = Sign(S); n.MyGames = S.MyGames; n.NotGames = S.NotGames; n.Replay = S.Replay; S = n; S.Save(); if (!paused) Keys_(); if (R != null) R.Tune(S.ReplayMin, S.SysGain, S.MicGain, S.SplitSound); if (Sign(S) != a && R != null && R.ManualFrom < 0 && !saving) Drop(); Sync();
+            string a = Sign(S); n.MyGames = S.MyGames; n.NotGames = S.NotGames; n.Replay = S.Replay; n.SaidTray |= S.SaidTray; S = n; S.Save(); if (!paused) Keys_(); if (R != null) R.Tune(S.ReplayMin, S.SysGain, S.MicGain, S.SplitSound, S.MatchLimit); if (Sign(S) != a && R != null && R.ManualFrom < 0 && !saving) Drop(); Sync();
         }
         /// <summary>Só o que obriga a recomeçar a gravação.</summary>
-        static string Sign(Settings s) { return string.Join("|", s.RecFps, s.RecHeight, s.RecQuality, s.RecH264, s.SysId, s.Cursor, s.SysAudio, s.Mic, s.MicId, s.Adapter, s.Output); }
+        static string Sign(Settings s) { return string.Join("|", s.RecFps, s.RecHeight, s.RecQuality, s.RecH264, s.SysId, s.Cursor, s.SysAudio, s.Mic, s.MicId, s.Adapter, s.Output, s.Matches); }
         RecState State()
         {
-            Recorder r = R; RecState s = new RecState { On = S.Replay, Saving = saving, Error = error, Game = game != null ? game.Name : "", Exe = game != null ? game.Exe : "", Last = last, Serial = serial, KeyError = keyError, Max = S.ReplayMin * 60, Seen = seen, Near = near };
-            if (r != null) { s.Frozen = r.Frozen; s.Running = r.Running || r.Frozen; s.Long = r.ManualFrom >= 0; s.LongFor = s.Long ? r.Now - r.ManualFrom : 0; s.Hidden = r.Hidden; s.Dir = r.Dir; s.Encoder = r.EncoderName ?? ""; s.Have = r.Available; s.Now = r.Now; s.Sys = r.SysLevel; s.Mic = r.MicLevel; s.Frames = r.FrameTimes; s.W = r.W; s.H = r.H; } else s.Long = false; return s;
+            Recorder r = R; RecState s = new RecState { On = S.Replay, Saving = saving, Error = error, Game = game != null ? game.Name : "", Exe = game != null ? game.Exe : "", Last = last, Serial = serial, KeyError = keyError, Max = S.ReplayMin * 60, Seen = seen, Near = near, Making = makingGame };
+            if (r != null) { s.Frozen = r.Frozen; s.Running = r.Running || r.Frozen; s.Long = r.ManualFrom >= 0; s.LongFor = s.Long ? r.Now - r.ManualFrom : 0; s.Hidden = r.Hidden; s.Dir = r.Dir; s.Encoder = r.EncoderName ?? ""; s.Have = r.Available; s.Now = r.Now; s.Sys = r.SysLevel; s.Mic = r.MicLevel; s.Frames = r.FrameTimes; s.W = r.W; s.H = r.H; s.Match = r.MatchFor; } else s.Long = false; return s;
         }
 
         // ---------------- teclas, bandeja e fim ----------------
@@ -184,14 +210,18 @@ namespace Klipa
         protected override void WndProc(ref Message m) { if (m.Msg == 0x0312) { if ((int)m.WParam == 1) Clip(0, 0); else if ((int)m.WParam == 2) ToggleLong(); } else if (m.Msg == 0x16 && m.WParam != IntPtr.Zero) { Recorder r = R; R = null; if (r != null) r.Dispose(); } base.WndProc(ref m); }
         void Tray()
         {
-            tray = new NotifyIcon { Text = "Klipa Recorder" }; using (Stream i = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("klipa.ico")) tray.Icon = new System.Drawing.Icon(i, SystemInformation.SmallIconSize); tray.Visible = true; tray.MouseClick += (o, e) => { if (e.Button == MouseButtons.Left) Window_(); };
+            tray = new NotifyIcon { Text = "Klipa Recorder" }; using (Stream i = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("klipa.ico")) tray.Icon = new System.Drawing.Icon(i, SystemInformation.SmallIconSize); tray.Visible = true; tray.MouseClick += (o, e) => { if (e.Button == MouseButtons.Left) Canto(); }; tray.MouseDoubleClick += (o, e) => { if (e.Button == MouseButtons.Left) Window_(); };
             ContextMenuStrip m = new ContextMenuStrip(); m.Items.Add("Abrir o Recorder", null, delegate { Window_(); }); m.Items.Add("Salvar os últimos minutos", null, delegate { Clip(0, 0); }); ToolStripItem lo = m.Items.Add("Gravar direto", null, delegate { ToggleLong(); }), on = m.Items.Add("Ligar a Live Screen", null, delegate { S.Replay = !S.Replay; S.Save(); if (!S.Replay) graceEnd = DateTime.MinValue; Tick(); }); m.Items.Add(new ToolStripSeparator()); m.Items.Add("Fechar de vez", null, delegate { Exit(); }); m.Opening += delegate { on.Text = S.Replay ? "Desligar a Live Screen" : "Ligar a Live Screen"; lo.Text = wantLong ? "Parar de gravar" : "Gravar direto"; }; tray.ContextMenuStrip = m;
         }
+        DateTime cantoEnd; [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
+        /// <summary>O painel ao lado do relógio. Se ele acabou de fechar por causa deste mesmo clique, a pessoa queria fechar.</summary>
+        void Canto() { if ((DateTime.UtcNow - cantoEnd).TotalMilliseconds < 500) return; try { using (Process p = Process.Start(new ProcessStartInfo(System.Reflection.Assembly.GetExecutingAssembly().Location, "--canto" + RecApp.Dados) { UseShellExecute = false })) AllowSetForegroundWindow(p.Id); } catch (Exception e) { Log.Write("abrir o cantinho", e); } }
         static void Window_() { try { Process.Start(System.Reflection.Assembly.GetExecutingAssembly().Location); } catch (Exception e) { Log.Write("abrir a janela", e); } }
         bool leaving;
-        void Exit()
+        /// <param name="now">o instalador não espera: a partida que falta montar fica para a próxima vez</param>
+        void Exit(bool now = false)
         {
-            if (quit) return; if (saving) { leaving = true; return; } /* o clipe termina de salvar antes de fechar */ quit = true; tick.Stop(); wake.Stop(); if (ear != IntPtr.Zero) UnhookWinEvent(ear); Free_(); if (tray != null) { tray.Visible = false; tray.Dispose(); } Recorder r = R; R = null; if (r != null) { if (r.ManualFrom >= 0) try { r.Folder = Where(); r.StopManual(); } catch (Exception e) { Log.Write("salvar ao sair", e); } r.Dispose(); } if (bubble != null) bubble.Dispose(); Application.Exit();
+            if (quit) return; if (saving || making != "" && !now) { leaving = true; if (tray != null) tray.Visible = false; return; } /* o clipe termina de salvar antes de fechar */ quit = true; Process k = child; if (k != null) try { k.Kill(); k.WaitForExit(3000); } catch (Exception e) { Log.Write("parar de montar", e); } tick.Stop(); wake.Stop(); if (ear != IntPtr.Zero) UnhookWinEvent(ear); Free_(); if (tray != null) { tray.Visible = false; tray.Dispose(); } Recorder r = R; R = null; if (r != null) { if (r.ManualFrom >= 0) try { r.Folder = Where(); r.StopManual(); } catch (Exception e) { Log.Write("salvar ao sair", e); } r.Dispose(); } if (bubble != null) bubble.Dispose(); Application.Exit();
         }
     }
 }

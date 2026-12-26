@@ -281,31 +281,34 @@ namespace Klipa
             "Película", "Prata", "Noite", "Dourado", "Outono", "Pastel", "Cereja", "Menta", "Cyberpunk", "Instantânea", "Anos 70", "Café", "Azul e gelo", "Vermelho", "Partida", "Gelo", "Grafite", "Giz",
             "Filme frio", "Filme quente", "Fosco", "Concreto", "Rua", "Tungstênio", "Macio", "Céu escuro", "Limpo" };
         /// <summary>Filtro que veio de um arquivo .cube da pessoa. Na biblioteca a chave dele é "lut:" e o caminho.</summary>
-        public const int OwnFilter = 999;
-        public static string FilterName(Clip c) { return c.Filter == OwnFilter ? System.IO.Path.GetFileNameWithoutExtension(c.Lut ?? "Meu filtro") : Filters[Math.Max(0, Math.Min(c.Filter, Filters.Length - 1))]; }
-        public static void SetFilter(Clip c, string id) { int n; if (id.StartsWith("lut:")) { c.Filter = OwnFilter; c.Lut = id.Substring(4); } else { int.TryParse(id, out n); c.Filter = Math.Max(0, Math.Min(Filters.Length - 1, n)); c.Lut = null; } }
-        public static string FilterKey(Clip c) { return c.Filter == OwnFilter ? "lut:" + c.Lut : c.Filter.ToString(); }
+        public const int OwnFilter = 999; /// <summary>Filtro de filtros.txt: a chave dele fica em Lut, sem caminho nenhum.</summary>
+        public const int Recipe = 998;
+        public static string FilterName(Clip c) { return c.Filter == Recipe ? Receitas.Name(c.Lut) : c.Filter == OwnFilter ? System.IO.Path.GetFileNameWithoutExtension(c.Lut ?? "Meu filtro") : Filters[Math.Max(0, Math.Min(c.Filter, Filters.Length - 1))]; }
+        public static void SetFilter(Clip c, string id) { int n; if (id.StartsWith("lut:")) { c.Filter = OwnFilter; c.Lut = id.Substring(4); } else if (id.StartsWith("k:")) { c.Lut = id.Substring(2); c.Filter = Receitas.Has(c.Lut) ? Recipe : 0; if (c.Filter == 0) c.Lut = null; } else { int.TryParse(id, out n); c.Filter = Math.Max(0, Math.Min(Filters.Length - 1, n)); c.Lut = null; } }
+        public static string NameOf(string key) { Clip c = new Clip(); SetFilter(c, key); return FilterName(c); }
+        public static string FilterKey(Clip c) { return c.Filter == Recipe ? "k:" + c.Lut : c.Filter == OwnFilter ? "lut:" + c.Lut : c.Filter.ToString(); }
         /// <summary>Título e números dos filtros de cada grupo, na ordem em que aparecem.</summary>
-        public static readonly string[][] FilterGroups = {
-            new[]{"Luz e cor","39","27","8","33","5","16","11","17","6","28","12","18"}, new[]{"Cinema","4","35","36","34","14","15"}, new[]{"Filme de rolo","13","31","32","3","22","23","9"}, new[]{"Preto e branco","1","7","37","38","29","30"} };
+        public static readonly string[][] FilterGroups = Receitas.Groups;
+        /// <summary>Os primeiros que a pessoa vê; todos também estão no grupo deles.</summary>
+        public static readonly string[] FilterBest = { "39", "k:estreia", "k:retrato400", "k:competitivo", "k:ipanema", "4", "k:noturno800", "k:tardinha", "k:heroi", "k:ouro200", "k:letreiro", "k:inimigo", "k:veludo", "k:paisagem50", "k:classico400", "k:oceano", "k:fita90", "k:pessego" };
         /// <summary>Saíram da biblioteca por serem bregas, mas continuam funcionando em projeto antigo que já usa.</summary>
         public static readonly string[] OldFilters = { "2", "10", "19", "20", "21", "24", "25", "26" }, OldEffects = { "wave", "swirl", "heat", "snow", "rain", "ember", "neon", "sketch", "dots", "poster", "kaleido" };
-        public static readonly string[][] EffectGroups = {
-            new[]{"Movimento","zoomb","side","hand","shake","pulse","fish"}, new[]{"Foco","focus","tilt","blur"}, new[]{"Luz","halo","mist","anam","leak","rays","glow","flash"}, new[]{"Câmera e tela","film","vhs","crt","glitch","rgb","grain","bars","night"}, new[]{"Imagem","reed","quad","mirror","pixel","invert"} };
+        public static readonly string[][] EffectGroups = Efeitos.Groups;
+        public static readonly string[] EffectBest = { "batida", "focus", "halo", "bokeh", "super8", "velozes", "sol", "vhs", "persiana", "estrelas", "pintura", "cartao", "molhado", "sonho", "holograma", "nevando", "risografia", "adrenalina", "rec", "tranco" };
         // chave, nome
-        public static readonly string[][] Effects = {
+        public static readonly string[][] Effects = new string[][] {
             new[]{"blur","Desfoque"}, new[]{"glow","Brilho"}, new[]{"glitch","Glitch"}, new[]{"rgb","Aberração RGB"}, new[]{"shake","Tremor"}, new[]{"pixel","Pixelar"},
             new[]{"vhs","VHS"}, new[]{"mirror","Espelho"}, new[]{"fish","Olho de peixe"}, new[]{"grain","Granulado"}, new[]{"pulse","Zoom pulsante"}, new[]{"kaleido","Caleidoscópio"},
             new[]{"zoomb","Arrancada"}, new[]{"side","Borrão lateral"}, new[]{"focus","Foco no meio"}, new[]{"leak","Luz vazada"}, new[]{"rays","Raios de luz"}, new[]{"film","Filme antigo"}, new[]{"crt","TV de tubo"}, new[]{"dots","Quadrinhos"}, new[]{"poster","Pôster"},
             new[]{"neon","Contorno neon"}, new[]{"sketch","Lápis"}, new[]{"wave","Ondas"}, new[]{"swirl","Redemoinho"}, new[]{"flash","Flash"}, new[]{"snow","Neve"}, new[]{"rain","Chuva"}, new[]{"ember","Faíscas"}, new[]{"quad","Tela dividida"}, new[]{"bars","Barras pretas"}, new[]{"invert","Negativo"}, new[]{"heat","Câmera térmica"}, new[]{"night","Visão noturna"},
-            new[]{"halo","Halação"}, new[]{"mist","Névoa suave"}, new[]{"anam","Anamórfico"}, new[]{"hand","Câmera na mão"}, new[]{"reed","Vidro canelado"}, new[]{"tilt","Miniatura"} };
+            new[]{"halo","Halação"}, new[]{"mist","Névoa suave"}, new[]{"anam","Anamórfico"}, new[]{"hand","Câmera na mão"}, new[]{"reed","Vidro canelado"}, new[]{"tilt","Miniatura"} }.Concat(Efeitos.All.Select(x => new[] { x.Id, x.Name })).ToArray();
         /// <summary>Força com que cada efeito entra.</summary>
-        public static double Amount(string id) { switch (id) { case "mirror": case "invert": case "heat": case "night": case "sketch": return 1; case "neon": case "leak": case "rays": case "crt": case "film": return 0.85; case "halo": case "tilt": case "anam": return 0.75; default: return 0.6; } }
+        public static double Amount(string id) { Efeitos.Item own = Efeitos.Of(id); if (own != null) return own.Amt; switch (id) { case "mirror": case "invert": case "heat": case "night": case "sketch": return 1; case "neon": case "leak": case "rays": case "crt": case "film": return 0.85; case "halo": case "tilt": case "anam": return 0.75; default: return 0.6; } }
         public static string EffectName(string k) { foreach (string[] e in Effects) if (e[0] == k) return e[1]; return k; }
-        public static readonly string[] Anims = { "Nenhuma", "Fade", "Da esquerda", "Da direita", "De cima", "De baixo", "Aproximar", "Afastar", "Girar", "Cortina", "Desfocar", "Clarão", "Quicar", "Digitar", "Virar", "Elástico" };
-        public static readonly string[] AnimsOut = { "Nenhuma", "Fade", "À esquerda", "À direita", "Para cima", "Para baixo", "Encolher", "Crescer", "Girar", "Cortina", "Desfocar", "Clarão", "Saltar", "Apagar", "Virar", "Elástico" };
+        public static readonly string[] Anims = { "Nenhuma", "Fade", "Da esquerda", "Da direita", "De cima", "De baixo", "Aproximar", "Afastar", "Girar", "Cortina", "Desfocar", "Clarão", "Quicar", "Digitar", "Virar", "Elástico", "Deslizar suave", "Subir suave", "Descer suave", "Carimbo", "Zoom desfocado", "Rolar", "Pêndulo", "Virar para cima", "Esticar", "Espremer", "Lâmpada", "Tremer", "Estilingue", "Estilingue de lado", "Espiral", "Zoom com clarão" };
+        public static readonly string[] AnimsOut = { "Nenhuma", "Fade", "À esquerda", "À direita", "Para cima", "Para baixo", "Encolher", "Crescer", "Girar", "Cortina", "Desfocar", "Clarão", "Saltar", "Apagar", "Virar", "Elástico", "Deslizar suave", "Descer suave", "Subir suave", "Carimbo", "Zoom desfocado", "Rolar", "Pêndulo", "Virar para cima", "Esticar", "Espremer", "Lâmpada", "Tremer", "Estilingue", "Estilingue de lado", "Espiral", "Zoom com clarão" };
         /// <summary>Movimento que se repete enquanto o clipe está na tela.</summary>
-        public static readonly string[] Loops = { "Nenhum", "Flutuar", "Pulsar", "Balançar", "Tremer", "Piscar", "Dançar" };
+        public static readonly string[] Loops = { "Nenhum", "Flutuar", "Pulsar", "Balançar", "Tremer", "Piscar", "Dançar", "Respirar", "Batida", "Vai e vem", "Girar", "Órbita", "Aproximar devagar", "Afastar devagar", "Mau contato" };
         public const int Typing = 13; // só faz sentido em texto
         // ---- transições ----
         public static bool HasCut(string id) { return id != null && Gpu.Has("T_" + id); }

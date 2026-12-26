@@ -252,7 +252,7 @@ namespace Klipa
         /// <param name="cutIn">há uma transição neste lado: ela toma o lugar da animação de entrada (e cutOut, da de saída)</param>
         void DrawClip(Project p, Clip c, double t, Tex target, Tex src, double k, bool cutIn = false, bool cutOut = false)
         {
-            Geom g = GeomOf(p, c, t); double op = Math.Max(0, Math.Min(1, c.Val("Opacity", t))), blur = c.FxAmt("blur"), wipe = 0, flash = 0;
+            Geom g = GeomOf(p, c, t), g0 = g; double op = Math.Max(0, Math.Min(1, c.Val("Opacity", t))), blur = c.FxAmt("blur"), wipe = 0, flash = 0;
             double local = t - c.Start, left = c.End - t;
             for (int side = 0; side < 2; side++)
             {
@@ -276,6 +276,22 @@ namespace Klipa
                     case 13: if (c.Kind != MediaKind.Text) wipe = Math.Max(wipe, 1 - x); break;
                     case 14: g.W *= Math.Max(0.001, Math.Sin(e * Math.PI / 2)); g.H *= 0.85 + 0.15 * e; op *= Math.Min(1, x * 4); break;
                     case 15: { double s = Math.Max(0.001, Spring(x)); g.W *= s; g.H *= s; op *= Math.Min(1, x * 6); break; }
+                    case 16: g.Cx -= o * Math.Min(p.W, p.H) * .14; op *= Math.Min(1, x * 1.6); break;
+                    case 17: g.Cy += o * Math.Min(p.W, p.H) * .14; op *= Math.Min(1, x * 1.6); break;
+                    case 18: g.Cy -= o * Math.Min(p.W, p.H) * .14; op *= Math.Min(1, x * 1.6); break;
+                    case 19: { double s = x < .55 ? 1 + 1.9 * Math.Pow(1 - x / .55, 2) : 1 - .06 * Math.Sin((x - .55) / .45 * Math.PI); g.W *= s; g.H *= s; op *= Math.Min(1, x * 4); break; }
+                    case 20: g.W *= 1 + .7 * o; g.H *= 1 + .7 * o; blur = Math.Max(blur, o * 1.4); op *= Math.Min(1, x * 2); break;
+                    case 21: g.Cx -= o * (p.W + g.W) / 2; g.Angle -= 360 * o; break;
+                    case 22: g.Angle += 38 * Math.Pow(1 - x, 1.6) * Math.Cos(x * 13); op *= Math.Min(1, x * 5); break;
+                    case 23: g.H *= Math.Max(0.001, Math.Sin(e * Math.PI / 2)); g.W *= 0.9 + 0.1 * e; op *= Math.Min(1, x * 4); break;
+                    case 24: g.W *= 1 + 2.4 * o; g.H *= Math.Max(.02, e); op *= Math.Min(1, x * 3); break;
+                    case 25: g.H *= 1 + 1.6 * o; g.W *= Math.Max(.02, e); op *= Math.Min(1, x * 3); break;
+                    case 26: op *= x > .8 ? 1 : x < .06 ? 0 : x < .13 ? .9 : x < .26 ? .08 : x < .34 ? .7 : x < .5 ? .15 : x < .58 ? 1 : x < .66 ? .4 : .85; break;
+                    case 27: g.Cx += Noise(x * 31) * Math.Min(p.W, p.H) * .09 * (1 - x); g.Cy += Noise(x * 31 + 40) * Math.Min(p.W, p.H) * .09 * (1 - x); g.Angle += Noise(x * 23 + 80) * 9 * (1 - x); op *= Math.Min(1, x * 6); break;
+                    case 28: g.Cy += (1 - Spring(x)) * (p.H + g.H) / 2; break;
+                    case 29: g.Cx -= (1 - Spring(x)) * (p.W + g.W) / 2; break;
+                    case 30: { double r = o * Math.Min(p.W, p.H) * .45; g.Cx += Math.Sin(o * 7) * r; g.Cy -= Math.Cos(o * 7) * r; g.Angle += 400 * o; g.W *= Math.Max(.001, e); g.H *= Math.Max(.001, e); op *= Math.Min(1, x * 3); break; }
+                    case 31: g.W *= 1 + .45 * o; g.H *= 1 + .45 * o; flash = Math.Max(flash, 1 - x); op *= Math.Min(1, x * 8); break;
                 }
             }
             switch (c.AnimLoop)
@@ -286,6 +302,14 @@ namespace Klipa
                 case 4: g.Cx += Noise(local * 14) * Math.Min(p.W, p.H) * 0.008; g.Cy += Noise(local * 14 + 40) * Math.Min(p.W, p.H) * 0.008; g.Angle += Noise(local * 11 + 80) * 1.5; break;
                 case 5: op *= 0.6 + 0.4 * Math.Cos(local * 6.5); break;
                 case 6: g.Angle += Math.Sin(local * 6) * 7; g.Cy -= Math.Abs(Math.Sin(local * 6)) * Math.Min(p.W, p.H) * 0.025; break;
+                case 7: { double s = 1 + .03 * Math.Sin(local * 1.7); g.W *= s; g.H *= s; break; }
+                case 8: { double b = local % 1.1, s = 1 + .11 * Math.Exp(-b * 9) + (b > .24 ? .07 * Math.Exp(-(b - .24) * 9) : 0); g.W *= s; g.H *= s; break; }
+                case 9: g.Cx += Math.Sin(local * 1.9) * Math.Min(p.W, p.H) * .045; break;
+                case 10: g.Angle += local * 45; break;
+                case 11: g.Cx += Math.Cos(local * 2.2) * Math.Min(p.W, p.H) * .03; g.Cy += Math.Sin(local * 2.2) * Math.Min(p.W, p.H) * .03; break;
+                case 12: { double s = 1 + .2 * local / Math.Max(.1, c.Dur); g.W *= s; g.H *= s; break; }
+                case 13: { double s = 1.2 - .2 * local / Math.Max(.1, c.Dur); g.W *= s; g.H *= s; break; }
+                case 14: { double n = Noise(Math.Floor(local * 17) * 3.7), m = Noise(local * .8 + 20); if (m > -.55) op *= n > .1 ? .25 : n > -.25 ? .7 : 1; break; }
             }
             if (c.Stab > 0 && c.Kind == MediaKind.Video)
             {
@@ -306,7 +330,24 @@ namespace Klipa
                 Quad(p, bg, t, GeomOf(p, bg, t), target, src, bl, k, op * (1 - wipe), 1, 0, 0, 0, alpha);
             }
             if (blur > 0.001 || glow > 0.001 || focus > 0.001 || tilt > 0.001 || c.FxAmt("halo") > 0.001 || c.FxAmt("mist") > 0.001) bl = MakeBlur(src, blur > 0.001 ? blur : focus > 0.001 ? 0.3 + 0.4 * focus : tilt > 0.001 ? 0.25 + 0.3 * tilt : 0.45, alpha);
-            Quad(p, c, t, g, target, src, bl, k, op, blur, glow, wipe, flash, alpha);
+            if (!Passes(c)) { Quad(p, c, t, g, target, src, bl, k, op, blur, glow, wipe, flash, alpha); return; }
+            // Efeitos com programa próprio: o clipe é montado reto numa imagem só dele, passa por cada efeito, e só o resultado vai para o lugar, com canto, mistura e animação.
+            int w, h; double w0 = g.W * k, h0 = g.H * k, most = Math.Max(target.W, target.H) * 1.5, fold = Math.Min(1, most / Math.Max(w0, h0)); if (g.W != g0.W || g.H != g0.H) fold *= Math.Max(g0.W / g.W, g0.H / g.H); /* crescendo ou encolhendo por animação, a imagem do meio fica do mesmo tamanho */ w = Math.Max(2, (int)Math.Round(w0 * fold)); h = Math.Max(2, (int)Math.Round(h0 * fold)); if (fold != 1 && Math.Max(w, h) > most) { double cut2 = most / Math.Max(w, h); w = Math.Max(2, (int)(w * cut2)); h = Math.Max(2, (int)(h * cut2)); }
+            Tex[] two = Pair(w, h); Clip flat = c.Clone(false); flat.Corner = 0; flat.BlendMode = 0; Project one = new Project { W = w, H = h }; Gpu.Target(two[0]); Gpu.Clear(two[0], 0, 0, 0, 0); Quad(one, flat, t, new Geom { Cx = w / 2.0, Cy = h / 2.0, W = w, H = h }, two[0], src, bl, 1, 1, blur, glow, 0, 0, alpha);
+            int at = 0; foreach (KeyValuePair<string, double> fx in c.Fx)
+            {
+                Efeitos.Item e = fx.Value > 0.001 ? Efeitos.Of(fx.Key) : null; if (e == null) continue; Tex soft = e.Blur ? MakeBlur(two[at], 0.8, true) : null; float[] f = new float[Gpu.ConstCount]; f[0] = 2; f[3] = -2; f[8] = (float)Math.Min(1, fx.Value); f[9] = (float)Math.Max(0, local); f[10] = (float)w / h; f[11] = (float)c.Dur; f[12] = w; f[13] = h; f[14] = 1f / w; f[15] = 1f / h;
+                Gpu.Target(two[1 - at]); Gpu.Draw("E_" + e.Id, f, two[at], soft, Blend.None); at = 1 - at;
+            }
+            Quad(p, new Clip { Kind = MediaKind.Image, SrcW = w, SrcH = h, Start = c.Start, Dur = c.Dur, Corner = c.Corner, BlendMode = c.BlendMode }, t, g, target, two[at], null, k, op, 0, 0, wipe, flash, true);
+        }
+        static bool Passes(Clip c) { foreach (KeyValuePair<string, double> f in c.Fx) if (f.Value > 0.001 && Efeitos.Of(f.Key) != null) return true; return false; }
+        /// <summary>Duas imagens do mesmo tamanho para um efeito ler de uma e escrever na outra. Guarda as dos últimos tamanhos usados.</summary>
+        readonly List<Tex[]> pairs = new List<Tex[]>();
+        Tex[] Pair(int w, int h)
+        {
+            for (int i = 0; i < pairs.Count; i++) if (pairs[i][0].W == w && pairs[i][0].H == h) { Tex[] a = pairs[i]; pairs.RemoveAt(i); pairs.Add(a); return a; }
+            if (pairs.Count >= 4) { foreach (Tex x in pairs[0]) x.Dispose(); pairs.RemoveAt(0); } Tex[] n = { Gpu.Create(w, h, Gpu.BGRA, true, false), Gpu.Create(w, h, Gpu.BGRA, true, false) }; pairs.Add(n); return n;
         }
 
         /// <summary>Efeitos do caminho extra, na ordem em que a placa lê (c[17] em diante).</summary>
@@ -314,7 +355,7 @@ namespace Klipa
         sealed class Lut { public Tex Tex; public int N; } readonly Dictionary<string, Lut> luts = new Dictionary<string, Lut>();
         Lut Cube(string path)
         {
-            Lut l; if (path == null) return null; if (luts.TryGetValue(path, out l)) return l; try { int n; byte[] b = CubeFile.Strip(path, out n); l = new Lut { N = n, Tex = Gpu.Create(n * n, n, Gpu.RGBA, false, false) }; GCHandle pin = GCHandle.Alloc(b, GCHandleType.Pinned); try { Gpu.Upload(l.Tex, pin.AddrOfPinnedObject(), n * n * 4); } finally { pin.Free(); } } catch (Exception e) { Log.Write("filtro " + path, e); LastError = "Filtro: " + e.Message; l = null; }
+            Lut l; if (path == null) return null; if (luts.TryGetValue(path, out l)) return l; try { int n = Receitas.N; byte[] b = path.StartsWith("k:") ? Receitas.Strip(path.Substring(2)) : CubeFile.Strip(path, out n); l = new Lut { N = n, Tex = Gpu.Create(n * n, n, Gpu.RGBA, false, false) }; GCHandle pin = GCHandle.Alloc(b, GCHandleType.Pinned); try { Gpu.Upload(l.Tex, pin.AddrOfPinnedObject(), n * n * 4); } finally { pin.Free(); } } catch (Exception e) { Log.Write("filtro " + path, e); LastError = "Filtro: " + e.Message; l = null; }
             luts[path] = l; return l;
         }
         void Quad(Project p, Clip c, double t, Geom g, Tex target, Tex src, Tex bl, double k, double op, double blur, double glow, double wipe, double flash, bool alpha)
@@ -338,7 +379,7 @@ namespace Klipa
             double[] w = Wheel(c.Col("sx"), c.Col("sy")); for (int i = 0; i < 3; i++) f[60 + i] = (float)w[i];
             w = Wheel(c.Col("hx"), c.Col("hy")); for (int i = 0; i < 3; i++) f[64 + i] = (float)w[i];
             bool more = false; for (int i = 0; i < Extra.Length; i++) { if (Extra[i] == null) continue; f[68 + i] = (float)c.FxAmt(Extra[i]); more |= f[68 + i] > 0.001f; }
-            Lut lut = c.Filter == Catalog.OwnFilter ? Cube(c.Lut) : null; if (lut != null) f[90] = lut.N; else if (c.Filter == Catalog.OwnFilter) f[28] = 0;
+            Lut lut = c.Filter == Catalog.OwnFilter ? Cube(c.Lut) : c.Filter == Catalog.Recipe ? Cube("k:" + c.Lut) : null; if (lut != null) f[90] = lut.N; else if (c.Filter >= Catalog.Recipe) f[28] = 0;
             Gpu.Target(target); Gpu.Draw(more ? "MainX" : "Main", f, src, bl, (Blend)(1 + Math.Max(0, Math.Min(3, c.BlendMode))), lut == null ? null : lut.Tex);
         }
 
@@ -407,7 +448,7 @@ namespace Klipa
             Clip k = c.Clone(false); k.Filter = 0; k.Fx.Clear(); k.Keys.Clear(); k.X = k.Y = k.Angle = k.Corner = 0; k.Scale = k.Opacity = 1; k.AnimIn = k.AnimOut = k.AnimLoop = 0; k.Dur += 3600; k.BlendMode = 0; k.Chroma = false; k.Fit = FitMode.Preencher; k.Start = t - 1.1; /* parada, a amostra é sempre do mesmo instante do efeito */ change(k);
             Tex s = Source(p, c, t, 1, null); if (s == null) return null; k.Rot = c.Rot;
             Project q = new Project { W = w, H = h }; Tex o = Gpu.Create(w, h, Gpu.BGRA, true, false);
-            try { Gpu.Target(o); Gpu.Clear(o, 0, 0, 0, 1); DrawClip(q, k, t + phase, o, s, 1); return Gpu.ReadBack(o); } finally { o.Dispose(); }
+            try { Gpu.Target(o); Gpu.Clear(o, 0, 0, 0, 1); foreach (string f in k.Fx.Keys) { Efeitos.Item e = Efeitos.Of(f); if (e != null) k.Start = t - e.At; } DrawClip(q, k, t + phase, o, s, 1); return Gpu.ReadBack(o); } finally { o.Dispose(); }
         }
 
         public void DropReaders()

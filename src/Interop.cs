@@ -94,6 +94,7 @@ namespace Klipa
 
     public static class Native
     {
+        [DllImport("kernel32.dll")] public static extern IntPtr GetCurrentThread(); [DllImport("kernel32.dll")] public static extern bool SetThreadPriority(IntPtr t, int p);
         [DllImport("ole32.dll")] public static extern int CoInitializeEx(IntPtr r, int f);
         [DllImport("ole32.dll")] public static extern int CoCreateInstance(ref Guid c, IntPtr o, int ctx, ref Guid i, out IntPtr r);
         [DllImport("ole32.dll")] public static extern int PropVariantClear(ref PropVariant v);

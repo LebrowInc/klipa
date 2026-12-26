@@ -5,6 +5,6 @@ for n in $S; do mkdir -p teste/rec/$n/clipes/{VALORANT,Minecraft,"Rocket League"
 [[ "$S" == *2* ]] && "$CSC" -nologo -target:winexe "-out:$(cygpath -w teste/rec/2/cs2.exe)" "$(cygpath -w teste/jogo.cs)" > /dev/null && cp teste/rec/2/cs2.exe teste/rec/2/coisa-nova.exe
 [[ "$S" == *1* ]] && timeout 60 "./$P/Klipa Recorder.exe" --teste-rec "$(cygpath -w "$PWD/teste/rec/1")" &
 [[ "$S" == *3* ]] && timeout 60 "./$P/Klipa Recorder.exe" --teste-rec "$(cygpath -w "$PWD/teste/rec/3")" 3 &
-[[ "$S" == *2* ]] && timeout 80 "./$P/Klipa Recorder.exe" --teste-rec "$(cygpath -w "$PWD/teste/rec/2")" usar & wait
+[[ "$S" == *2* ]] && timeout 110 "./$P/Klipa Recorder.exe" --teste-rec "$(cygpath -w "$PWD/teste/rec/2")" usar & wait
 for n in $S; do cut -c1-600 teste/rec/$n/rec.txt; [ -f teste/rec/$n/dados/registro.txt ] && cut -c1-400 teste/rec/$n/dados/registro.txt; rm -rf teste/rec/$n/f? teste/rec/$n/dados/Gravando; done
 rm -rf "teste/rec/2/clipes" # são gravações da tela de verdade

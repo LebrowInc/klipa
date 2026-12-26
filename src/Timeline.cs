@@ -26,6 +26,9 @@ namespace Klipa
             ed.Changed += delegate { Bars(); Redraw(); }; ed.SelectionChanged += Redraw; ed.TimeChanged += Follow_; Unloaded += delegate { Rest(); }; U.ThemeChanged += Redraw; Action redraw = Redraw; Previews.Changed += delegate { Dispatcher.BeginInvoke(redraw, DispatcherPriority.Background); }; Proxy.Changed += delegate { Dispatcher.BeginInvoke(redraw, DispatcherPriority.Background); }; Reverso.Changed += delegate { Dispatcher.BeginInvoke(redraw, DispatcherPriority.Background); }; VozFila.Changed += delegate { Dispatcher.BeginInvoke(redraw, DispatcherPriority.Background); };
             SizeChanged += delegate { if (fit) ZoomFit(); Bars(); Redraw(); };
         }
+        void Let() { if (!stuck) return; stuck = false; if (!running) head.Place(ed.Time, true); }
+        /// <summary>A agulha sob o ponteiro (1) ou na mão (2): a gota cresce um pouco.</summary>
+        int grip; void Grip(int g) { if (grip == g) return; grip = g; head.Place(running ? now : ed.Time, !running); }
         void Redraw() { body.InvalidateVisual(); head.Place(running ? now : ed.Time, !running); } /// <summary>Clicaram numa faixa vazia: mostra a aba da biblioteca com aquilo.</summary>
         public event Action<string> Wanted;
         double ViewW { get { return Math.Max(10, body.ActualWidth - HeadW); } }
@@ -43,7 +46,17 @@ namespace Klipa
             Wheel(e.Delta, Keyboard.Modifiers, e.GetPosition(body).X); e.Handled = true;
         }
         public void Wheel(int delta, ModifierKeys m, double at) { if ((m & ModifierKeys.Control) != 0) SetZoom(zoom * Math.Pow(1.0016, delta), at); else if ((m & (ModifierKeys.Alt | ModifierKeys.Shift)) != 0 || sy.Maximum <= 0) { ox = Math.Max(0, Math.Min(sx.Maximum, ox - delta * 0.8)); fit = false; Bars(); Redraw(); Moved(); } else { oy = Math.Max(0, Math.Min(sy.Maximum, oy - delta * 0.4)); Bars(); Redraw(); } }
-        internal double Needle { get { return head.Drawn; } } internal double RowTop(int i) { return body.Top(i); }
+        internal double Needle { get { return head.Drawn; } } internal double RowTop(int i) { return body.Top(i); } internal Point? DotOf(Clip c, int k) { return body.Where(c, k); }
+        /// <summary>O tipo de linha do tempo: vídeo maior que o resto, tudo da mesma altura ou tudo pequeno.</summary>
+        public static readonly string[] RowNames = { "Vídeo maior", "Tudo igual", "Tudo pequeno" }; public int Rows { get { return ed.S.Rows; } set { if (ed.S.Rows == value) return; ed.S.Rows = value; ed.S.Save(); body.Layout_(); Bars(); Redraw(); if (OptionChanged != null) OptionChanged(); } } public event Action OptionChanged; internal object[] RowItems() { return RowNames.Select((n, i) => (object)U.Item(n, null, () => Rows = i, true, Rows == i)).ToArray(); }
+        /// <summary>Grudar nos cortes: vale para a agulha e para o que é arrastado. Ctrl segurado solta na hora.</summary>
+        public bool Stick { get { return ed.S.Stick; } set { if (ed.S.Stick == value) return; ed.S.Stick = value; ed.S.Save(); if (OptionChanged != null) OptionChanged(); } } bool Free { get { return !ed.S.Stick || (Keyboard.Modifiers & ModifierKeys.Control) != 0; } } bool stuck; const double Pull = 7, Thin = 24;
+        /// <summary>O instante para a agulha com o ponteiro em x: gruda de leve em corte, marcador, começo e fim. Clipe com menos de 24 pontos na tela não puxa; de longe, ela grudaria em tudo.</summary>
+        internal double Needled(double x)
+        {
+            double t = T(x), best = Pull / zoom, r = -1; stuck = false; if (Free || !ed.P.All.Any()) return ed.Snapped(t); Action<double, double> q = (at, more) => { double e = Math.Abs(at - t) + more; if (e < best) { best = e; r = at; } }; q(0, 0); q(ed.P.Duration, 0); foreach (double m in ed.P.Markers) q(m, 0);
+            foreach (Track k in ed.P.Tracks) if (!k.Hidden) foreach (Clip c in k.Clips) if (c.Dur * zoom >= Thin) { q(c.Start, 0); /* numa emenda, vale o clipe que entra */ q(c.End, 0.002); } stuck = r >= 0; return stuck ? r : ed.Snapped(t);
+        }
         public double Zoom { get { return zoom; } } public double Offset { get { return ox; } }
 
         // ---- reprodução: a agulha anda a cada quadro da tela, não a cada batida de um cronômetro ----
@@ -66,12 +79,12 @@ namespace Klipa
         /// <summary>Agulha: camada leve por cima, para a reprodução não redesenhar tudo.</summary>
         sealed class Head : FrameworkElement
         {
-            readonly TimelineView v; readonly DrawingVisual bar = new DrawingVisual(); double tall = -1; Brush ink; public double Drawn = -1; public Head(TimelineView t) { v = t; ClipToBounds = true; AddVisualChild(bar); SizeChanged += delegate { Place(v.running ? v.now : v.ed.Time, !v.running); }; }
+            readonly TimelineView v; readonly DrawingVisual bar = new DrawingVisual(); double tall = -1, fat; int held; Brush ink; static readonly Geometry Drop = Make(); static Geometry Make() { Geometry g = Geometry.Parse("M0,23.5 C-2,19.5 -7.5,15.6 -7.5,9.5 A7.5,7.5 0 1 1 7.5,9.5 C7.5,15.6 2,19.5 0,23.5 Z"); g.Freeze(); return g; } public double Drawn = -1; public Head(TimelineView t) { v = t; ClipToBounds = true; AddVisualChild(bar); SizeChanged += delegate { Place(v.running ? v.now : v.ed.Time, !v.running); }; }
             protected override int VisualChildrenCount { get { return 1; } } protected override Visual GetVisualChild(int i) { return bar; }
             /// <param name="still">parada, a agulha cai em cima do pixel e fica nítida; andando, pode ficar entre dois</param>
             public void Place(double t, bool still)
             {
-                double h = Math.Max(0, ActualHeight - 14); Brush b = U.R("Cut"); if (h != tall || b != ink) { tall = h; ink = b; using (DrawingContext d = bar.RenderOpen()) d.DrawRectangle(b, null, new Rect(-1.5, 14, 3, h)); }
+                double h = Math.Max(0, ActualHeight - 18); double f = still && v.stuck ? 5 : 3; Brush b = U.R("Cut"); if (h != tall || b != ink || f != fat || held != v.grip) { tall = h; ink = b; fat = f; held = v.grip; using (DrawingContext d = bar.RenderOpen()) { /* um fio escuro de cada lado: a agulha é clara, e as camadas também */ d.PushOpacity(0.55); d.DrawRectangle(U.R("Panel"), null, new Rect(-f / 2 - 1, 18, f + 2, h)); d.Pop(); d.DrawRectangle(b, null, new Rect(-f / 2, 18, f, h)); double k = held > 0 ? 1.13 : 1; d.PushTransform(new ScaleTransform(k, k, 0, 10)); d.DrawGeometry(b, new Pen(U.R("Panel"), 1.5), Drop); d.Pop(); } }
                 double x = v.X(t); if (still) x = Math.Round(x) + 0.5; Drawn = x; bar.Offset = new Vector(x < HeadW - 6 ? -99 : x, 0);
             }
         }
@@ -79,26 +92,26 @@ namespace Klipa
         internal sealed class Body : FrameworkElement
         {
             readonly TimelineView v; Editor ed { get { return v.ed; } } readonly List<double> tops = new List<double>(), tall = new List<double>(); public double Content;
-            enum Mode { None, Scrub, Press, Move, Left, Right, Marquee, Pan, Seam } Mode mode; Point down, last; Clip grab; bool changed; double snapX = -1; int ghostTrack = -9; Rect box; bool dropping; double dropT; int dropTrack; string dropKind = "";
+            enum Mode { None, Scrub, Press, Move, Left, Right, Marquee, Pan, Seam, Fade } Mode mode; Point down, last; Clip grab; bool changed; double snapX = -1; int ghostTrack = -9; Rect box; bool dropping; double dropT; int dropTrack; string dropKind = "";
             internal double Top(int i) { Layout_(); return tops[i] - v.oy; }
             public bool Busy { get { return mode != Mode.None; } }
             public Body(TimelineView t) { v = t; ClipToBounds = true; AllowDrop = true; Focusable = false; }
 
-            double H(Track t) { return t.Main ? 118 : t.Audio ? 48 : t.Clips.All(c => !c.Pic) ? 30 : 52; }
-            void Layout_() { tops.Clear(); tall.Clear(); double y = RulerH + 14; foreach (Track t in ed.P.Tracks) { double h = H(t); tops.Add(y); tall.Add(h); y += h + 5; } Content = y - RulerH; }
+            const double EvenH = 60, SmallH = 28; bool Small { get { return ed.S.Rows == 2; } } double Gap { get { return Small ? 3 : 5; } } double H(Track t) { return Small ? SmallH : ed.S.Rows == 1 ? EvenH : t.Main ? 118 : t.Audio ? 48 : t.Clips.All(c => !c.Pic) ? 30 : 52; }
+            internal void Layout_() { tops.Clear(); tall.Clear(); double y = RulerH + 14; foreach (Track t in ed.P.Tracks) { double h = H(t); tops.Add(y); tall.Add(h); y += h + Gap; } Content = y - RulerH; }
             // ---- faixas que ainda não existem: um clique abre a aba certa ----
-            static readonly string[][] offers = { new[] { "text", "\uE8D2", "Adicionar texto" }, new[] { "music", "\uE8D6", "Adicionar som" }, new[] { "effect", "\uE945", "Adicionar efeito" }, new[] { "rec", "\uE720", "Gravar sua voz" } }; int hot = -1; const double OfferH = 38;
+            static readonly string[][] offers = { new[] { "text", "\uE8D2", "Adicionar texto" }, new[] { "music", "\uE8D6", "Adicionar som" }, new[] { "effect", "\uE945", "Adicionar efeito" }, new[] { "rec", "\uE720", "Gravar sua voz" } }; int hot = -1; double OfferH { get { return Small ? SmallH : 38; } }
             List<KeyValuePair<string[], Rect>> Offers()
             {
                 List<KeyValuePair<string[], Rect>> r = new List<KeyValuePair<string[], Rect>>(); double y = RulerH + Content + 3 - v.oy, w = ActualWidth - HeadW; if (w < 60) return r; Func<string, bool> has = k => ed.P.All.Any(c => k == "text" ? c.Kind == MediaKind.Text : k == "effect" ? c.IsFx : k == "rec" ? c.Kind == MediaKind.Audio && c.Name == "Voz" : c.Kind == MediaKind.Audio && c.Name != "Voz");
-                foreach (string[] o in offers) { if (has(o[0])) continue; if (y + OfferH > ActualHeight - 2) break; r.Add(new KeyValuePair<string[], Rect>(o, new Rect(HeadW, y, w, OfferH))); y += OfferH + 5; } return r;
+                foreach (string[] o in offers) { if (has(o[0])) continue; if (y + OfferH > ActualHeight - 2) break; r.Add(new KeyValuePair<string[], Rect>(o, new Rect(HeadW, y, w, OfferH))); y += OfferH + Gap; } return r;
             }
             // ---- emendas: com transição, uma placa do tamanho dela; sem, um + que só aparece com o ponteiro na linha do tempo ----
             string hotSeam;
             /// <summary>Onde fica a marca desta emenda, ou vazio quando não cabe.</summary>
             Rect SeamBox(Clip[] s)
             {
-                int i = ed.P.Tracks.IndexOf(ed.P.Main); double x = v.X(s[1].Start), a = s[0].Dur * v.zoom, b = s[1].Dur * v.zoom, y = tops[i] - v.oy + 46; if (x < HeadW - 40 || x > ActualWidth + 40) return Rect.Empty; if (s[1].Cut == null) return near && Math.Min(a, b) >= 48 && (mode == Mode.None || mode == Mode.Seam) && !dropping && !ed.P.Main.Locked ? new Rect(x - 11, y - 11, 22, 22) : Rect.Empty; if (Math.Min(a, b) < 9) return Rect.Empty; double w = Math.Max(Math.Min(26, Math.Min(a, b)), 2 * Project.Half(s[0], s[1]) * v.zoom); return new Rect(x - w / 2, y - 14, w, 28);
+                int i = ed.P.Tracks.IndexOf(ed.P.Main); double x = v.X(s[1].Start), a = s[0].Dur * v.zoom, b = s[1].Dur * v.zoom, y = tops[i] - v.oy + (Small ? SmallH / 2 : ed.S.Rows == 1 ? (EvenH - 18) / 2 : 46), half = Small ? 11 : 14; if (x < HeadW - 40 || x > ActualWidth + 40) return Rect.Empty; if (s[1].Cut == null) return near && Math.Min(a, b) >= 48 && (mode == Mode.None || mode == Mode.Seam) && !dropping && !ed.P.Main.Locked ? new Rect(x - 11, y - 11, 22, 22) : Rect.Empty; if (Math.Min(a, b) < 9) return Rect.Empty; double w = Math.Max(Math.Min(26, Math.Min(a, b)), 2 * Project.Half(s[0], s[1]) * v.zoom); return new Rect(x - w / 2, y - half, w, 2 * half);
             }
             Clip SeamAt(Point p) { if (p.X < HeadW || p.Y < RulerH || tops.Count == 0) return null; foreach (Clip[] s in ed.P.Seams()) { Rect r = SeamBox(s); if (!r.IsEmpty && r.Contains(p)) return s[1]; } return null; }
             int SeamEdge(Clip c, Point p) { Rect r = SeamBox(new[] { ed.P.Touching(c), c }); return c.Cut == null || r.Width < 34 ? 0 : p.X < r.Left + 8 ? -1 : p.X > r.Right - 8 ? 1 : 0; }
@@ -113,11 +126,47 @@ namespace Klipa
                     if (sel) d.DrawRoundedRectangle(null, new Pen(U.R("Text"), 2), new Rect(r.X - 3, r.Y - 3, r.Width + 6, r.Height + 6), 8, 8); if ((lit || sel) && r.Width >= 40) foreach (double hx in new[] { r.X + 4, r.Right - 6 }) d.DrawRectangle(ink, null, new Rect(hx, cy - 6, 2, 12));
                 }
             }
+            // ---- bolinhas: uma em cada ponta do clipe; puxar para dentro faz surgir ou sumir aos poucos ----
+            // o número diz qual é: 1 a da imagem, 2 a do som; negativo é a do começo, positivo a do fim
+            static readonly int[] Dots = { -1, 1, -2, 2 }; const double DotIn = 20, DotR = 5.5; string hotClip; int hotDot; double dotOff;
+            static double FadeOf(Clip c, int k) { return Math.Min(c.Dur, k == -2 ? c.FadeIn : k == 2 ? c.FadeOut : k == -1 ? (c.AnimIn == 0 ? 0 : c.AnimInDur) : c.AnimOut == 0 ? 0 : c.AnimOutDur); }
+            /// <summary>Sem nada, a bolinha descansa um pouco para dentro da ponta, longe de onde se apara. Perto dali ela anda metade do fade; depois fica bem em cima do fim dele.</summary>
+            static double Away(double fade) { return fade < 2 * DotIn ? DotIn + fade / 2 : fade; } static double Fade(double away) { return away <= DotIn ? 0 : away < 2 * DotIn ? (away - DotIn) * 2 : away; }
+            /// <summary>Altura da tira com a onda embaixo do vídeo.</summary>
+            double Strip(Clip c, double h) { return !c.Pic || !c.HasAudio || c.Mute ? 0 : h > 90 ? 26 : ed.S.Rows == 1 ? 18 : 0; }
+            Rect WaveBox(Clip c, Rect r) { if (c.Kind == MediaKind.Audio) return r.Height < 40 ? new Rect(r.X, r.Y + 3, r.Width, r.Height - 6) : new Rect(r.X, r.Y + 21, r.Width, r.Height - 25); double s = Strip(c, r.Height); return s == 0 || !c.Sounds ? Rect.Empty : new Rect(r.X, r.Bottom - s + 3, r.Width, s - 4); }
+            /// <summary>Há uma transição nesta ponta: ela toma o lugar da entrada ou da saída da imagem.</summary>
+            bool Cutting(Clip c, int k) { return k < 0 ? c.Cut != null && ed.P.Touching(c) != null : ed.P.Main.Clips.Any(x => x.Cut != null && ed.P.Touching(x) == c); }
+            bool Dot(Clip c, Rect r, int k, out Point p)
+            {
+                p = new Point(); if (r.Width < 68) return false; double y; if (Math.Abs(k) == 2) { Rect w = WaveBox(c, r); if (w.IsEmpty) return false; y = w.Y + w.Height / 2; } else { if (!c.Visual || Cutting(c, k)) return false; y = r.Y + (r.Height - Strip(c, r.Height)) / 2; }
+                double d = Math.Min(Away(FadeOf(c, k) * v.zoom), r.Width - DotIn - 2 * DotR - 3); p = new Point(k < 0 ? r.X + d : r.Right - d, y); return p.X >= HeadW;
+            }
+            /// <summary>Para o teste da interface: onde está a bolinha, se ela existe.</summary>
+            internal Point? Where(Clip c, int k) { Layout_(); Point p; return Dot(c, R(c, ed.P.Tracks.IndexOf(ed.P.TrackOf(c))), k, out p) ? p : (Point?)null; }
+            int DotAt(Clip c, Rect r, Point p) { int hit = 0; double best = 10; foreach (int k in Dots) { Point q; if (!Dot(c, r, k, out q)) continue; /* duas no mesmo lugar: vale o lado em que o ponteiro está */ double e = (p - q).Length + (k < 0 ? 0.01 : -0.01) * (p.X - q.X); if (e < best) { best = e; hit = k; } } return hit; }
+            static string DotTip(Clip c, int k) { double s = FadeOf(c, k); string who = Math.Abs(k) == 2 ? "O som" : c.Kind == MediaKind.Text ? "O texto" : c.IsFx ? (c.Filter != 0 ? "O filtro" : "O efeito") : "A imagem"; return who + (k < 0 ? " surge" : " some") + (s <= 0 ? " aos poucos" : " em " + s.ToString("0.0") + " s"); }
+            bool Dotted(Clip c, Track t) { return !t.Locked && !dropping && (hotClip == c.Id || ed.Sel.Contains(c.Id)); }
+            void DrawDots(DrawingContext d, Clip c, Rect r) { foreach (int k in Dots) { Point p; if (!Dot(c, r, k, out p)) continue; bool lit = hotClip == c.Id && hotDot == k; d.DrawEllipse(U.R(lit ? "Acc" : "Text"), new Pen(U.R("Panel"), 2), p, lit ? DotR + 2 : DotR, lit ? DotR + 2 : DotR); } }
+            /// <summary>O contorno do fade por cima da onda: abre da ponta até a bolinha, na mesma curva em que a onda cresce.</summary>
+            void FadeLine(DrawingContext d, Clip c, Rect r) { Rect w = WaveBox(c, r); if (w.IsEmpty) return; foreach (int k in new[] { -2, 2 }) { double n = FadeOf(c, k) * v.zoom; if (n < 3) continue; double a = k < 0 ? r.X : r.Right, b = k < 0 ? a + n : a - n; StreamGeometry g = new StreamGeometry(); using (StreamGeometryContext x = g.Open()) { x.BeginFigure(new Point(b, w.Y), false, false); x.QuadraticBezierTo(new Point(2 * a - b, w.Y + w.Height / 2), new Point(b, w.Bottom), true, true); } g.Freeze(); d.DrawGeometry(null, new Pen(U.R(c.Kind == MediaKind.Audio ? "I" + InkOf(c) : "Mut"), 1), g); } }
+            void Pull(Point p)
+            {
+                Clip o = Base.Find(grab.Id); int k = hotDot; Rect r = R(grab, ed.P.Tracks.IndexOf(ed.P.TrackOf(grab))); double px = Fade((k < 0 ? p.X - r.Left : r.Right - p.X) + dotOff), s = px / v.zoom; bool hit = false; if (px > 2 * DotIn) { double t = Snap(k < 0 ? grab.Start + s : grab.End - s, new[] { grab }, out hit); s = k < 0 ? t - grab.Start : grab.End - t; }
+                double most = Math.Max(0, grab.Dur - FadeOf(o, -k)); if (s > most) { s = most; hit = false; } if (!hit) s = Math.Round(s, 2); if (s < 0.03) s = 0; changed = true; snapX = hit ? v.X(k < 0 ? grab.Start + s : grab.End - s) : -1;
+                if (k == -2) grab.FadeIn = s; else if (k == 2) grab.FadeOut = s; else if (k == -1) { grab.AnimIn = s <= 0 ? 0 : o.AnimIn == 0 ? 1 : o.AnimIn; grab.AnimInDur = s <= 0 ? o.AnimInDur : s; } else { grab.AnimOut = s <= 0 ? 0 : o.AnimOut == 0 ? 1 : o.AnimOut; grab.AnimOutDur = s <= 0 ? o.AnimOutDur : s; } ed.Live();
+            }
+            /// <summary>Quanto tempo, ao lado da bolinha, enquanto ela é puxada.</summary>
+            void DrawPull(DrawingContext d) { Point q; int i = ed.P.Tracks.IndexOf(ed.P.TrackOf(grab)); if (i < 0 || !Dot(grab, R(grab, i), hotDot, out q)) return; FormattedText f = F(FadeOf(grab, hotDot).ToString("0.0") + " s", 13, U.R("Text"), 90); double fw = f.WidthIncludingTrailingWhitespace, y = q.Y - 38 < RulerH ? q.Y + 14 : q.Y - 38; d.DrawRoundedRectangle(U.R("Pop"), new Pen(U.R("Line"), 1), new Rect(q.X - fw / 2 - 8, y, fw + 16, 24), 6, 6); d.DrawText(f, new Point(q.X - fw / 2, y + 12 - f.Height / 2)); }
             int OfferAt(Point p) { return Offers().FindIndex(o => o.Value.Contains(p)); }
             Rect R(Clip c, int ti) { return new Rect(v.X(c.Start), tops[ti] - v.oy, Math.Max(3, c.Dur * v.zoom), tall[ti]); }
-            static string InkOf(Clip c) { return c.Kind == MediaKind.Text ? "ClipT" : c.IsFx ? (c.Filter != 0 ? "ClipF" : "ClipE") : c.Kind == MediaKind.Audio ? "Panel" : "ClipV"; }
+            static string InkOf(Clip c) { return c.Kind == MediaKind.Text ? "ClipT" : c.IsFx ? (c.Filter != 0 ? "ClipF" : "ClipE") : c.Kind == MediaKind.Audio ? (c.Voz > 0 || c.Name == "Voz" ? "ClipS" : "ClipA") : "ClipV"; }
+            static string InkOf(Track t) { return t.Clips.Count > 0 ? InkOf(t.Clips[0]) : t.Audio ? "ClipA" : "ClipV"; }
+            /// <summary>O desenho que diz o que há na faixa.</summary>
+            static string Badge(Track t) { Clip c = t.Clips.FirstOrDefault(); return c == null ? (t.Audio ? "\uE8D6" : "\uE714") : c.Kind == MediaKind.Text ? "\uE8D2" : c.IsFx ? (c.Filter != 0 ? "\uE790" : "\uE945") : c.Kind == MediaKind.Audio ? (InkOf(c) == "ClipS" ? "\uE720" : "\uE8D6") : c.Kind == MediaKind.Image && !t.Main ? "\uE8B9" : "\uE714"; } int hotHead = -1;
             bool near; protected override void OnMouseEnter(MouseEventArgs e) { near = true; InvalidateVisual(); }
-            static readonly Brush Fade1 = new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)), Fade2 = new SolidColorBrush(Color.FromArgb(70, 0, 0, 0)), Black = Brushes.Black;
+            static readonly Brush Black = Brushes.Black;
+            static readonly Brush[] Dusk = { Dim(150, false), Dim(150, true), Dim(70, false), Dim(70, true) }; static Brush Dim(byte a, bool end) { LinearGradientBrush b = new LinearGradientBrush(Color.FromArgb(end ? (byte)0 : a, 0, 0, 0), Color.FromArgb(end ? a : (byte)0, 0, 0, 0), 0); b.Freeze(); return b; }
             int TrackAt(double y) { y += v.oy; for (int i = 0; i < tops.Count; i++) if (y >= tops[i] - 2.5 && y < tops[i] + H(ed.P.Tracks[i]) + 2.5) return i; return y < (tops.Count > 0 ? tops[0] : 0) ? -1 : tops.Count; }
             FormattedText F(string s, double size, Brush b, double max, bool large = false) { FormattedText f = new FormattedText(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, large ? Letra.Tipo(Letra.Titulo, FontStyles.Normal, FontWeights.Black) : Letra.Tipo(Letra.Texto, FontStyles.Normal, FontWeights.SemiBold), size, b, VisualTreeHelper.GetDpi(this).PixelsPerDip) { MaxLineCount = 1, Trimming = TextTrimming.CharacterEllipsis }; f.MaxTextWidth = Math.Max(1, max); return f; }
             FormattedText G(string s, double size, Brush b) { return new FormattedText(s, CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(U.Icons, FontStyles.Normal, FontWeights.Normal, FontStretches.Normal), size, b, VisualTreeHelper.GetDpi(this).PixelsPerDip); }
@@ -130,11 +179,10 @@ namespace Klipa
                 d.PushClip(new RectangleGeometry(new Rect(0, RulerH, w, Math.Max(0, h - RulerH))));
                 for (int i = 0; i < ed.P.Tracks.Count; i++)
                 {
-                    Track t = ed.P.Tracks[i]; double y = tops[i] - v.oy, th = H(t); if (y > h || y + th < 0) continue; if (t.Main && t.Clips.Count == 0) d.DrawRoundedRectangle(U.R("Lane"), null, new Rect(HeadW, y, w - HeadW + 8, th), 4, 4);
-                    if (t.Hidden || t.Muted) d.PushOpacity(0.4); d.PushClip(new RectangleGeometry(new Rect(HeadW, y - 1, w - HeadW, th + 2))); double end = double.MinValue; foreach (Clip c in t.Clips) { Rect r = R(c, i); if (r.Right < HeadW || r.Left > w) continue; if (r.Width < 6 && c.Kind == MediaKind.Text && !ed.Sel.Contains(c.Id)) { /* milhares de legendas de longe: um risco só por ponto da tela */ if (r.Right < end + 2) continue; double x = r.X < end + 2 ? end : r.X; d.DrawRectangle(U.R(InkOf(c)), null, new Rect(x, r.Y, Math.Max(1, r.Right - x), r.Height)); end = Math.Max(x + 1, r.Right); continue; } DrawClip(d, c, r, t); } if (t.Main) DrawSeams(d); d.Pop(); if (t.Hidden || t.Muted) d.Pop();
+                    Track t = ed.P.Tracks[i]; double y = tops[i] - v.oy, th = H(t); if (y > h || y + th < 0) continue; if (t.Hidden || t.Muted) d.PushOpacity(0.4); d.DrawRoundedRectangle(U.R("L" + InkOf(t)), null, new Rect(HeadW, y, w - HeadW + 8, th), 4, 4); d.PushClip(new RectangleGeometry(new Rect(HeadW, y - 1, w - HeadW, th + 2))); double end = double.MinValue; foreach (Clip c in t.Clips) { Rect r = R(c, i); if (r.Right < HeadW || r.Left > w) continue; if (r.Width < 6 && c.Kind == MediaKind.Text && !ed.Sel.Contains(c.Id)) { /* milhares de legendas de longe: um risco só por ponto da tela */ if (r.Right < end + 2) continue; double x = r.X < end + 2 ? end : r.X; d.DrawRectangle(U.R(InkOf(c)), null, new Rect(x, r.Y, Math.Max(1, r.Right - x), r.Height)); end = Math.Max(x + 1, r.Right); continue; } DrawClip(d, c, r, t); } if (t.Main) DrawSeams(d); d.Pop(); if (t.Hidden || t.Muted) d.Pop();
                 }
-                if (ed.P.All.Any() == false) { double y = tops[0] - v.oy; FormattedText f = F("Arraste um vídeo para cá", 15, mut, w - HeadW - 40); d.DrawText(f, new Point(HeadW + 20, y + 49)); }
-                { int n = 0; foreach (KeyValuePair<string[], Rect> o in Offers()) { bool lit = n++ == hot && mode == Mode.None; Rect r = o.Value; d.DrawRoundedRectangle(U.R(lit ? "Raise" : "Lane"), null, new Rect(r.X, r.Y, r.Width + 8, r.Height), 4, 4); Brush ink = lit ? txt : mut; d.DrawText(G(o.Key[1], 14, ink), new Point(r.X + 14, r.Y + 12)); FormattedText f = F(o.Key[2], 14, ink, 260); d.DrawText(f, new Point(r.X + 40, r.Y + (r.Height - f.Height) / 2)); } }
+                if (ed.P.All.Any() == false) { double y = tops[0] - v.oy; FormattedText f = F("Arraste um vídeo para cá", 15, mut, w - HeadW - 40); d.DrawText(f, new Point(HeadW + 20, y + (H(ed.P.Main) - f.Height) / 2)); }
+                { int n = 0; foreach (KeyValuePair<string[], Rect> o in Offers()) { bool lit = n++ == hot && mode == Mode.None; Rect r = o.Value; d.DrawRoundedRectangle(U.R(lit ? "Raise" : "Lane"), null, new Rect(r.X, r.Y, r.Width + 8, r.Height), 4, 4); Brush ink = lit ? txt : mut; d.DrawText(G(o.Key[1], 14, ink), new Point(r.X + 14, r.Y + r.Height / 2 - 7)); FormattedText f = F(o.Key[2], 14, ink, 260); d.DrawText(f, new Point(r.X + 40, r.Y + (r.Height - f.Height) / 2)); } }
                 if (mode == Mode.Move && ghostTrack != -9 || dropping)
                 {
                     int g = dropping ? dropTrack : ghostTrack; Pen p = new Pen(U.R("Acc"), 2); double x = dropping ? v.X(dropT) : HeadW; if (g < 0 || g >= tops.Count) { double yy = g < 0 ? tops[0] - v.oy - 6 : tops[tops.Count - 1] + H(ed.P.Tracks[tops.Count - 1]) + 4 - v.oy; d.DrawLine(p, new Point(HeadW, yy), new Point(w, yy)); } else if (dropping) d.DrawLine(p, new Point(x, tops[g] - v.oy - 2), new Point(x, tops[g] - v.oy + H(ed.P.Tracks[g]) + 2)); else d.DrawRoundedRectangle(null, new Pen(U.R("Acc"), 1), new Rect(HeadW, tops[g] - v.oy, w - HeadW + 8, H(ed.P.Tracks[g])), 6, 6);
@@ -143,14 +191,14 @@ namespace Klipa
                 d.DrawRectangle(U.R("Panel"), null, new Rect(0, RulerH, HeadW - 4, h));
                 for (int i = 0; i < ed.P.Tracks.Count; i++)
                 {
-                    Track t = ed.P.Tracks[i]; if (!near && !t.Muted && !t.Hidden && !t.Locked) continue; double y = tops[i] - v.oy, cy = y + H(t) / 2 - 8; string a = t.Hidden ? "\uED1A" : t.Muted ? "\uE74F" : t.Locked ? "\uE72E" : "\uE712"; d.DrawText(G(a, 14, t.Hidden || t.Muted || t.Locked ? txt : mut), new Point(11, cy));
+                    Track t = ed.P.Tracks[i]; double y = tops[i] - v.oy, cy = y + H(t) / 2 - 7; bool off = t.Hidden || t.Muted || t.Locked; string ik = InkOf(t), a = t.Hidden ? "\uED1A" : t.Muted ? "\uE74F" : t.Locked ? "\uE72E" : hotHead == i ? "\uE712" : Badge(t); d.DrawText(G(a, 14, off || hotHead == i ? txt : ik == "ClipV" ? mut : U.R(U.Dark ? ik : "I" + ik)), new Point(11, cy));
                 }
                 d.Pop();
                 // régua
                 d.DrawRectangle(U.R("Panel"), null, new Rect(0, 0, w, RulerH)); double[] st = { 1 / 30.0, 0.1, 0.2, 0.5, 1, 2, 5, 10, 15, 30, 60, 120, 300, 600, 1800, 3600 }; double step = st.FirstOrDefault(q => q * v.zoom >= 96); if (step == 0) step = 7200; d.PushClip(new RectangleGeometry(new Rect(HeadW - 12, 0, w, RulerH)));
                 for (double t = Math.Floor(v.T(HeadW) / step) * step; v.X(t) < w; t += step) { double x = v.X(t); if (x >= HeadW - 12) d.DrawText(F(step < 1 ? t.ToString("0.0#") + "s" : U.Short(t), 12, mut, 76), new Point(x, 3)); }
                 foreach (double m in ed.P.Markers) { double x = v.X(m); if (x >= HeadW - 6) { d.DrawText(G("\uE7C1", 12, U.R("Acc")), new Point(x - 1, 14)); } } d.Pop();
-                if (snapX >= 0) d.DrawLine(new Pen(U.R("Text"), 1) { DashStyle = new DashStyle(new double[] { 3, 3 }, 0) }, new Point(snapX, RulerH), new Point(snapX, h));
+                if (snapX >= 0) d.DrawLine(new Pen(U.R("Text"), 1) { DashStyle = new DashStyle(new double[] { 3, 3 }, 0) }, new Point(snapX, RulerH), new Point(snapX, h)); if (mode == Mode.Fade && changed) DrawPull(d);
             }
 
             void DrawClip(DrawingContext d, Clip c, Rect r, Track t)
@@ -158,16 +206,16 @@ namespace Klipa
                 bool sel = ed.Sel.Contains(c.Id); Brush fill = U.R(InkOf(c)); RectangleGeometry g = new RectangleGeometry(new Rect(r.X + 0.5, r.Y, Math.Max(2, r.Width - 3), r.Height), 4, 4); d.PushClip(g); d.DrawRectangle(fill, null, r); double wave = 0;
                 if (c.Kind == MediaKind.Video || c.Kind == MediaKind.Image)
                 {
-                    wave = c.HasAudio && !c.Mute && r.Height > 90 ? 26 : 0; Previews.Strip s = Previews.GetStrip(c.Path, c.Kind, Math.Max(0.1, c.SrcDur > 0 ? c.SrcDur : 1)); double ih = r.Height - wave, iw = 0; BitmapSource any = s.Img.FirstOrDefault(q => q != null);
-                    if (any != null) { iw = Math.Max(16, ih * any.PixelWidth / any.PixelHeight); double vis = Math.Max(r.Left, HeadW); for (double x = r.Left + Math.Floor((vis - r.Left) / iw) * iw; x < Math.Min(r.Right, ActualWidth); x += iw) { double tt = c.Kind == MediaKind.Image ? 0 : c.SrcTime(c.Start + Math.Max(0, (x + iw / 2 - r.Left)) / v.zoom); int k = Math.Max(0, Math.Min(s.Img.Length - 1, (int)(tt / s.Step))); BitmapSource b = s.Img[k] ?? any; d.DrawImage(b, new Rect(x, r.Y, iw + 0.5, ih)); } } if (wave > 0) d.DrawRectangle(U.R("Panel"), null, new Rect(r.X, r.Bottom - wave, r.Width, wave));
+                    wave = Strip(c, r.Height); Previews.Strip s = Previews.GetStrip(c.Path, c.Kind, Math.Max(0.1, c.SrcDur > 0 ? c.SrcDur : 1)); double ih = r.Height - wave, iw = 0; BitmapSource any = s.Img.FirstOrDefault(q => q != null);
+                    if (any != null) { iw = Math.Max(16, ih * any.PixelWidth / any.PixelHeight); double vis = Math.Max(r.Left, HeadW); for (double x = r.Left + Math.Floor((vis - r.Left) / iw) * iw; x < Math.Min(r.Right, ActualWidth); x += iw) { double tt = c.Kind == MediaKind.Image ? 0 : c.SrcTime(c.Start + Math.Max(0, (x + iw / 2 - r.Left)) / v.zoom); int k = Math.Max(0, Math.Min(s.Img.Length - 1, (int)(tt / s.Step))); BitmapSource b = s.Img[k] ?? any; d.DrawImage(b, new Rect(x, r.Y, iw + 0.5, ih)); } } if (wave > 0) d.DrawRectangle(fill, null, new Rect(r.X, r.Bottom - wave, r.Width, wave));
                 }
-                if (c.Sounds && !(c.Kind == MediaKind.Video && wave == 0)) Wave(d, c, c.Kind == MediaKind.Audio ? new Rect(r.X, r.Y + 21, r.Width, r.Height - 25) : new Rect(r.X, r.Bottom - wave + 3, r.Width, wave - 4));
-                bool over = c.Kind == MediaKind.Video || c.Kind == MediaKind.Image; bool sound = c.Kind == MediaKind.Audio; string name = c.Kind == MediaKind.Text ? c.Text.Replace("\r", "").Replace("\n", " ") : over ? "" : c.Name; double lx = Math.Max(r.X, HeadW) + (sound ? 12 : 10);
-                if (r.Right - lx > 26) { Brush tb = over ? Brushes.White : sound ? U.R("Mut") : U.R("OnClip"); string b = ""; float turn = ed.Turning(c); if (c.Frozen) b += "parado  "; if (turn >= 0) b += "virando " + (int)(turn * 100) + "%  "; else if (c.RevOf != null) b += "ao contrário  "; if (c.Voz > 0 && c.Sounds && !c.Mute) { double vz = ed.Voicing(c); b += vz < 0 ? "" : vz < 1 ? "voz " + (int)(vz * 100) + "%  " : c.Voz == 2 ? "estúdio  " : "só voz  "; } if (c.Ramp != 0) b += "rampa  "; else if (Math.Abs(c.Speed - 1) > 0.001) b += c.Speed.ToString("0.##") + "x  "; if (c.IsFx) { } else if (c.Filter != 0 || c.Fx.Values.Any(q => q > 0)) b += "fx  "; if (c.Chroma) b += "chroma  "; if (over && c.Mute && c.HasAudio) b += "mudo  "; if (b + name != "") { FormattedText f = F((b + name).TrimEnd(), over || sound ? 12 : 13.5, tb, r.Right - lx - 6, !over && !sound); double ty = c.Kind == MediaKind.Text || c.IsFx ? r.Y + (r.Height - f.Height) / 2 : r.Y + 5; if (over) d.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)), null, new Rect(lx - 4, ty, Math.Min(f.WidthIncludingTrailingWhitespace + 8, r.Right - lx), f.Height + 1), 4, 4); d.DrawText(f, new Point(lx, ty)); } }
-                Brush shade = over ? Fade1 : Fade2; Action<Point, Point, Point> wedge = (p, q, z) => { StreamGeometry sg = new StreamGeometry(); using (StreamGeometryContext x = sg.Open()) { x.BeginFigure(p, true, true); x.LineTo(q, false, false); x.LineTo(z, false, false); } sg.Freeze(); d.DrawGeometry(shade, null, sg); }; double fi = Math.Max(c.AnimIn != 0 && c.Visual ? c.AnimInDur : 0, c.FadeIn) * v.zoom, fo = Math.Max(c.AnimOut != 0 && c.Visual ? c.AnimOutDur : 0, c.FadeOut) * v.zoom; if (c.Kind == MediaKind.Audio) fi = fo = 0; if (fi > 2) wedge(r.TopLeft, r.BottomLeft, new Point(r.X + Math.Min(fi, r.Width), r.Y)); if (fo > 2) wedge(r.TopRight, r.BottomRight, new Point(r.Right - Math.Min(fo, r.Width), r.Y));
+                if (c.Sounds && !(c.Kind == MediaKind.Video && wave == 0)) Wave(d, c, WaveBox(c, r));
+                bool over = c.Kind == MediaKind.Video || c.Kind == MediaKind.Image; bool sound = c.Kind == MediaKind.Audio; string name = c.Kind == MediaKind.Text ? c.Text.Replace("\r", "").Replace("\n", " ") : over ? "" : c.Name; bool dots = Dotted(c, t), slim = dots && (!sound || r.Height < 40) && r.Width >= 68 && (!over || r.Height <= EvenH); double lx = Math.Max(r.X + (slim ? DotIn + 2 : 0), HeadW) + (sound ? 12 : 10), lr = r.Right - (slim ? DotIn + 8 : 0);
+                if (lr - lx > 26) { Brush tb = over ? Brushes.White : U.R("OnClip"); string b = ""; float turn = ed.Turning(c); if (c.Frozen) b += "parado  "; if (turn >= 0) b += "virando " + (int)(turn * 100) + "%  "; else if (c.RevOf != null) b += "ao contrário  "; if (c.Voz > 0 && c.Sounds && !c.Mute) { double vz = ed.Voicing(c); b += vz < 0 ? "" : vz < 1 ? "voz " + (int)(vz * 100) + "%  " : c.Voz == 2 ? "estúdio  " : "só voz  "; } if (c.Ramp != 0) b += "rampa  "; else if (Math.Abs(c.Speed - 1) > 0.001) b += c.Speed.ToString("0.##") + "x  "; if (c.IsFx) { } else if (c.Filter != 0 || c.Fx.Values.Any(q => q > 0)) b += "fx  "; if (c.Chroma) b += "chroma  "; if (over && c.Mute && c.HasAudio) b += "mudo  "; if (b + name != "") { FormattedText f = F((b + name).TrimEnd(), over || sound ? 12 : 13.5, tb, lr - lx - 6, !over && !sound); double ty = c.Kind == MediaKind.Text || c.IsFx ? r.Y + (r.Height - f.Height) / 2 : r.Y + 5; if (over) d.DrawRoundedRectangle(new SolidColorBrush(Color.FromArgb(150, 0, 0, 0)), null, new Rect(lx - 4, ty, Math.Min(f.WidthIncludingTrailingWhitespace + 8, r.Right - lx), f.Height + 1), 4, 4); if (sound && r.Height < 40) { ty = r.Y + (r.Height - f.Height) / 2; double nx = Math.Max(r.X, HeadW); d.DrawRectangle(fill, null, new Rect(nx, r.Y, Math.Min(lx - nx + f.WidthIncludingTrailingWhitespace + 6, r.Right - nx), r.Height)); } d.DrawText(f, new Point(lx, ty)); } }
+                if (c.Visual) { /* sem a onda à vista, a sombra conta também pelo som */ bool deaf = c.Sounds && WaveBox(c, r).IsEmpty; for (int k = -1; k <= 1; k += 2) { double n = Cutting(c, k) ? 0 : FadeOf(c, k); if (deaf) n = Math.Max(n, FadeOf(c, 2 * k)); n *= v.zoom; if (n > 2) d.DrawRectangle(Dusk[(over ? 0 : 2) + (k < 0 ? 0 : 1)], null, new Rect(k < 0 ? r.X : r.Right - n, r.Y, n, r.Height - wave)); } } FadeLine(d, c, r);
                 if (sel) foreach (List<KeyPoint> l in c.Keys.Values) foreach (KeyPoint k in l) { double x = r.X + k.T * v.zoom, y = r.Bottom - 7; StreamGeometry q = new StreamGeometry(); using (StreamGeometryContext sg = q.Open()) { sg.BeginFigure(new Point(x, y - 4), true, true); sg.LineTo(new Point(x + 4, y), false, false); sg.LineTo(new Point(x, y + 4), false, false); sg.LineTo(new Point(x - 4, y), false, false); } d.DrawGeometry(Brushes.White, new Pen(Brushes.Black, 0.8), q); }
                 if (c.HasFile && Missing(c.Path) && Reverso.Progress(c.Path) < 0) { d.DrawRectangle(new SolidColorBrush(Color.FromArgb(150, 150, 30, 30)), null, r); }
-                d.Pop(); if (sel) { Brush q = U.R("Text"), z = U.R("Panel"); Rect s = new Rect(r.X + 1.5, r.Y + 1.5, Math.Max(2, r.Width - 4), r.Height - 3); d.DrawRoundedRectangle(null, new Pen(z, 6), s, 4, 4); d.DrawRoundedRectangle(null, new Pen(q, 3), s, 4, 4); if (r.Width > 34) foreach (double hx in new[] { r.X, r.Right - 9.5 }) { d.DrawRoundedRectangle(q, null, new Rect(hx, r.Y, 8, r.Height), 3, 3); d.DrawRectangle(z, null, new Rect(hx + 3, r.Y + r.Height / 2 - Math.Min(9, r.Height / 4), 2, Math.Min(18, r.Height / 2))); } }
+                d.Pop(); if (sel) { Brush q = U.R("Text"), z = U.R("Panel"); Rect s = new Rect(r.X + 1.5, r.Y + 1.5, Math.Max(2, r.Width - 4), r.Height - 3); d.DrawRoundedRectangle(null, new Pen(z, 6), s, 4, 4); d.DrawRoundedRectangle(null, new Pen(q, 3), s, 4, 4); if (r.Width > 34) foreach (double hx in new[] { r.X, r.Right - 9.5 }) { d.DrawRoundedRectangle(q, null, new Rect(hx, r.Y, 8, r.Height), 3, 3); d.DrawRectangle(z, null, new Rect(hx + 3, r.Y + r.Height / 2 - Math.Min(9, r.Height / 4), 2, Math.Min(18, r.Height / 2))); } } if (dots) DrawDots(d, c, r);
             }
             static readonly Dictionary<string, KeyValuePair<int, bool>> miss = new Dictionary<string, KeyValuePair<int, bool>>();
             static bool Missing(string p) { KeyValuePair<int, bool> k; if (miss.TryGetValue(p, out k) && Environment.TickCount - k.Key < 3000) return k.Value; bool m = !System.IO.File.Exists(p); miss[p] = new KeyValuePair<int, bool>(Environment.TickCount, m); return m; }
@@ -175,15 +223,22 @@ namespace Klipa
             {
                 Previews.Wave w = Previews.GetWave(c.Path, Math.Max(c.SrcDur, 0.1), c.Sound); if (w.Count < 2) return; double a = Math.Max(r.Left, HeadW), b = Math.Min(r.Right, ActualWidth); if (b - a < 2) return; double cy = r.Y + r.Height / 2; StreamGeometry g = new StreamGeometry(); a = r.Left + Math.Ceiling((a - r.Left) / 4) * 4; int n = (int)((b - a) / 4); float[] m = new float[n + 1];
                 for (int i = 0; i <= n; i++) { double t0 = c.Start + (a + i * 4 - r.Left) / v.zoom; int p0 = (int)(c.SrcTime(t0) * 100), p1 = Math.Max(p0 + 1, (int)(c.SrcTime(t0 + 4 / v.zoom) * 100)); float q = 0; int stp = Math.Max(1, (p1 - p0) / 24); for (int j = Math.Max(0, p0); j < p1 && j < w.Count; j += stp) if (w.Peak[j] > q) q = w.Peak[j]; double gain = c.Val("Volume", t0); double u = t0 - c.Start, z = c.End - t0; if (c.FadeIn > 0 && u < c.FadeIn) gain *= u / c.FadeIn; if (c.FadeOut > 0 && z < c.FadeOut) gain *= z / c.FadeOut; m[i] = (float)Math.Min(1, Math.Sqrt(Math.Max(0, q * gain))); }
-                using (StreamGeometryContext s = g.Open()) { for (int i = 0; i <= n; i++) { double x = a + i * 4, q = Math.Max(1, m[i] * r.Height / 2); s.BeginFigure(new Point(x, cy - q), true, true); s.LineTo(new Point(x + 2, cy - q), false, false); s.LineTo(new Point(x + 2, cy + q), false, false); s.LineTo(new Point(x, cy + q), false, false); } } g.Freeze(); d.DrawGeometry(U.R("Wave"), null, g);
+                using (StreamGeometryContext s = g.Open()) { for (int i = 0; i <= n; i++) { double x = a + i * 4, q = Math.Max(1, m[i] * r.Height / 2); s.BeginFigure(new Point(x, cy - q), true, true); s.LineTo(new Point(x + 2, cy - q), false, false); s.LineTo(new Point(x + 2, cy + q), false, false); s.LineTo(new Point(x, cy + q), false, false); } } g.Freeze(); d.DrawGeometry(U.R("I" + InkOf(c)), null, g);
             }
 
             // ---------------- gestos ----------------
+            bool held; double pinch;
+            /// <summary>O ponteiro está na gota ou na linha da agulha? Por cima dos clipes, quem apara, faz fade ou abre transição tem a vez.</summary>
+            bool OnNeedle(Point p, Clip c, int ti, Clip seam)
+            {
+                double dx = Math.Abs(p.X - v.head.Drawn); if (v.head.Drawn < HeadW - 6 || !ed.P.All.Any()) return false; if (p.Y < RulerH) return dx <= 11; if (dx > 4 || p.X < HeadW - 4 || seam != null || Keyboard.Modifiers != ModifierKeys.None) return false;
+                return c == null || ed.P.Tracks[ti].Locked || Edge(c, ti, p) == 0 && DotAt(c, R(c, ti), p) == 0;
+            }
             Clip Hit(Point p, out int ti) { ti = TrackAt(p.Y); if (ti < 0 || ti >= ed.P.Tracks.Count || p.X < HeadW || p.Y < RulerH) return null; foreach (Clip c in ed.P.Tracks[ti].Clips) { Rect r = R(c, ti); if (p.X >= r.Left - 1 && p.X <= r.Right) return c; } return null; }
             int Edge(Clip c, int ti, Point p) { Rect r = R(c, ti); double e = Math.Min(9, r.Width / 4); return p.X < r.Left + e ? -1 : p.X > r.Right - e ? 1 : 0; }
             double Snap(double t, Clip[] skip, out bool hit)
             {
-                hit = false; double best = 9 / v.zoom, r = t; Action<double> q = x => { double e = Math.Abs(x - t); if (e < best) { best = e; r = x; } }; q(0); q(ed.Time); foreach (double m in ed.P.Markers) q(m); foreach (Clip c in ed.P.All) if (!skip.Contains(c)) { q(c.Start); q(c.End); } hit = r != t || best < 1e-9; return r;
+                hit = false; if (v.Free) return t; double best = 9 / v.zoom, r = t; Action<double> q = x => { double e = Math.Abs(x - t); if (e < best) { best = e; r = x; } }; q(0); q(ed.Time); foreach (double m in ed.P.Markers) q(m); foreach (Clip c in ed.P.All) if (!skip.Contains(c)) { q(c.Start); q(c.End); } hit = r != t || best < 1e-9; return r;
             }
 
             /// <summary>Posição usada pelo teste da interface no lugar do ponteiro real.</summary>
@@ -193,16 +248,16 @@ namespace Klipa
                 Point p = At(e); down = last = p; changed = false; snapX = -1; Window.GetWindow(this).Focus(); FocusManager.SetFocusedElement(Window.GetWindow(this), null); int ti; Clip c = Hit(p, out ti), sm = Keyboard.Modifiers == ModifierKeys.None ? SeamAt(p) : null;
                 if (e.ChangedButton == MouseButton.Middle || (e.ChangedButton == MouseButton.Left && Keyboard.Modifiers == ModifierKeys.Alt)) { mode = Mode.Pan; Hold(); Cursor = Cursors.SizeWE; return; }
                 if (sm != null && sm.Cut != null && e.ChangedButton == MouseButton.Right) { ed.SelectSeam(sm.Id); SeamMenu(sm); return; }
-                if (e.ChangedButton == MouseButton.Right) { if (c != null && !ed.Sel.Contains(c.Id)) ed.Select(c.Id, false); Menu(c); return; } if (e.ChangedButton != MouseButton.Left) return;
+                if (e.ChangedButton == MouseButton.Right) { if (c != null && !ed.Sel.Contains(c.Id)) ed.Select(c.Id, false); Menu(c); return; } if (e.ChangedButton != MouseButton.Left) return; held = OnNeedle(p, c, ti, sm); pinch = held ? p.X - v.head.Drawn : 0; if (held) { mode = Mode.Scrub; Hold(); if (ed.Player.Playing) ed.PlayPause(); Cursor = Mao.Fechada; v.Grip(2); return; }
                 if (p.X < HeadW - 4 && p.Y > RulerH) { if (ti >= 0 && ti < ed.P.Tracks.Count) TrackMenu(ti); return; }
-                if (p.Y < RulerH) { mode = Mode.Scrub; Hold(); if (ed.Player.Playing) ed.PlayPause(); ed.Seek(ed.Snapped(v.T(p.X))); return; }
+                if (p.Y < RulerH) { mode = Mode.Scrub; Hold(); Cursor = Mao.Fechada; v.Grip(2); if (ed.Player.Playing) ed.PlayPause(); ed.Seek(v.Needled(p.X)); return; }
                 if (c == null) { int of = OfferAt(p); if (of >= 0) { string k = Offers()[of].Key[0]; hot = -1; InvalidateVisual(); if (v.Wanted != null) v.Wanted(k); return; } mode = Mode.Marquee; box = new Rect(p, p); Hold(); return; }
                 if (sm != null)
                 {
                     if (ed.Player.Playing) ed.PlayPause(); if (sm.Cut == null) { ed.Select(null, false); ed.Seek(sm.Start); if (v.Wanted != null) v.Wanted("cut"); return; }
                     ed.SelectSeam(sm.Id); if (SeamEdge(sm, p) != 0 && !ed.P.Main.Locked) { grab = sm; mode = Mode.Seam; ed.Begin(); Hold(); } return;
                 }
-                bool add = (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) != 0; if (add) { ed.Select(c.Id, true); return; } if (!ed.Sel.Contains(c.Id)) ed.Select(c.Id, false); if (ed.P.Tracks[ti].Locked) return; int ed_ = Edge(c, ti, p); grab = c; mode = ed_ < 0 ? Mode.Left : ed_ > 0 ? Mode.Right : Mode.Press; ed.Begin(); Hold();
+                bool add = (Keyboard.Modifiers & (ModifierKeys.Control | ModifierKeys.Shift)) != 0; if (add) { ed.Select(c.Id, true); return; } if (!ed.Sel.Contains(c.Id)) ed.Select(c.Id, false); if (ed.P.Tracks[ti].Locked) return; int dk = DotAt(c, R(c, ti), p); if (dk != 0) { Rect cr = R(c, ti); hotClip = c.Id; hotDot = dk; grab = c; dotOff = Away(FadeOf(c, dk) * v.zoom) - (dk < 0 ? p.X - cr.Left : cr.Right - p.X); mode = Mode.Fade; ed.Begin(); Hold(); return; } int ed_ = Edge(c, ti, p); grab = c; mode = ed_ < 0 ? Mode.Left : ed_ > 0 ? Mode.Right : Mode.Press; ed.Begin(); Hold();
             }
 
             void SeamMenu(Clip c)
@@ -219,16 +274,17 @@ namespace Klipa
             protected override void OnMouseMove(MouseEventArgs e)
             {
                 Point p = At(e); int ti;
-                if (mode == Mode.None) { Clip sm = SeamAt(p); string hs = sm == null ? null : sm.Id; if (hs != hotSeam) { hotSeam = hs; InvalidateVisual(); } string tip = sm == null ? null : sm.Cut == null ? "Pôr uma transição aqui" : Catalog.CutName(sm.Cut) + ", " + (2 * Project.Half(ed.P.Touching(sm), sm)).ToString("0.0") + " s"; if (!Equals(ToolTip, tip)) ToolTip = tip; if (sm != null) { Cursor = SeamEdge(sm, p) != 0 && !ed.P.Main.Locked ? Cursors.SizeWE : Cursors.Hand; if (hot >= 0) { hot = -1; InvalidateVisual(); } return; } Clip h = Hit(p, out ti); int of = h == null ? OfferAt(p) : -1; if (of != hot) { hot = of; InvalidateVisual(); } Cursor = of >= 0 ? Cursors.Hand : p.Y < RulerH ? Cursors.Arrow : p.X < HeadW - 4 ? Cursors.Hand : h == null || ed.P.Tracks[ti].Locked ? Cursors.Arrow : Edge(h, ti, p) != 0 ? Cursors.SizeWE : Cursors.Hand; return; }
-                if (mode != Mode.Pan && mode != Mode.Scrub) { if (p.X > ActualWidth - 20) { v.ox += 12; v.Bars(); } else if (p.X < HeadW + 12 && v.ox > 0 && p.X > HeadW - 40 && mode != Mode.Marquee) { v.ox = Math.Max(0, v.ox - 12); v.Bars(); } }
+                if (mode == Mode.None) { Clip sm = SeamAt(p), h = Hit(p, out ti); int hd = sm != null || h == null || ed.P.Tracks[ti].Locked ? 0 : DotAt(h, R(h, ti), p); string hs = sm == null ? null : sm.Id, hc = h == null ? null : h.Id; if (hs != hotSeam || hc != hotClip || hd != hotDot) { hotSeam = hs; hotClip = hc; hotDot = hd; InvalidateVisual(); } string tip = hd != 0 ? DotTip(h, hd) : sm == null ? null : sm.Cut == null ? "Pôr uma transição aqui" : Catalog.CutName(sm.Cut) + ", " + (2 * Project.Half(ed.P.Touching(sm), sm)).ToString("0.0") + " s"; if (!Equals(ToolTip, tip)) ToolTip = tip; int hh = p.X < HeadW - 4 && p.Y > RulerH && ti >= 0 && ti < ed.P.Tracks.Count ? ti : -1; if (hh != hotHead) { hotHead = hh; InvalidateVisual(); } bool nd = OnNeedle(p, h, ti, sm); v.Grip(nd ? 1 : 0); if (nd) { Cursor = Mao.Aberta; if (hot >= 0) { hot = -1; InvalidateVisual(); } return; } if (sm != null) { Cursor = SeamEdge(sm, p) != 0 && !ed.P.Main.Locked ? Cursors.SizeWE : Cursors.Hand; if (hot >= 0) { hot = -1; InvalidateVisual(); } return; } int of = h == null ? OfferAt(p) : -1; if (of != hot) { hot = of; InvalidateVisual(); } Cursor = of >= 0 ? Cursors.Hand : p.Y < RulerH ? Cursors.Arrow : p.X < HeadW - 4 ? Cursors.Hand : h == null || ed.P.Tracks[ti].Locked ? Cursors.Arrow : hd != 0 || Edge(h, ti, p) != 0 ? Cursors.SizeWE : Cursors.Hand; return; }
+                if (mode != Mode.Pan && mode != Mode.Scrub && mode != Mode.Fade) { if (p.X > ActualWidth - 20) { v.ox += 12; v.Bars(); } else if (p.X < HeadW + 12 && v.ox > 0 && p.X > HeadW - 40 && mode != Mode.Marquee) { v.ox = Math.Max(0, v.ox - 12); v.Bars(); } }
                 switch (mode)
                 {
-                    case Mode.Scrub: ed.Seek(ed.Snapped(v.T(p.X))); break;
+                    case Mode.Scrub: if (held && !changed && Math.Abs(p.X - down.X) < 2) break; changed = true; ed.Seek(v.Needled(p.X - pinch)); break;
                     case Mode.Pan: v.ox = Math.Max(0, Math.Min(v.sx.Maximum, v.ox - (p.X - last.X))); v.oy = Math.Max(0, Math.Min(v.sy.Maximum, v.oy - (p.Y - last.Y))); v.fit = false; last = p; v.Bars(); v.Redraw(); break;
                     case Mode.Marquee: box = new Rect(down, p); InvalidateVisual(); break;
                     case Mode.Press: if ((p - down).Length > 4) { mode = Mode.Move; Move(p); } break;
                     case Mode.Move: Move(p); break;
                     case Mode.Left: case Mode.Right: Trim(p); break;
+                    case Mode.Fade: if ((p - down).Length >= 2 || changed) Pull(p); break;
                     case Mode.Seam: { Clip a = ed.P.Touching(grab); if (a == null || (p - down).Length < 2 && !changed) break; changed = true; grab.CutDur = Math.Max(0.1, Math.Min(3, Math.Min(Math.Min(a.Dur, grab.Dur), 2 * Math.Abs((p.X - HeadW + v.ox) / v.zoom - grab.Start)))); ed.Live(); break; }
                 }
             }
@@ -249,12 +305,12 @@ namespace Klipa
 
             protected override void OnMouseUp(MouseButtonEventArgs e)
             {
-                Mode m = mode; mode = Mode.None; snapX = -1; Cursor = Cursors.Arrow; if (IsMouseCaptured) ReleaseMouseCapture(); Point p = At(e);
-                if (m == Mode.Marquee) { if (box.Width < 4 && box.Height < 4) { ed.Select(null, false); if (ed.Player.Playing) ed.PlayPause(); ed.Seek(ed.Snapped(v.T(p.X))); } else { var ids = new List<string>(); for (int i = 0; i < ed.P.Tracks.Count; i++) foreach (Clip c in ed.P.Tracks[i].Clips) if (R(c, i).IntersectsWith(box)) ids.Add(c.Id); ed.SelectMany(ids); } }
-                else if (m == Mode.Press || m == Mode.Seam && !changed) { ed.Cancel(); } else if (m == Mode.Seam) ed.End(true); else if (m == Mode.Move) Drop(); else if (m == Mode.Left || m == Mode.Right) { if (m == Mode.Left && ed.P.Magnet && ed.P.TrackOf(grab).Main) { Clip o = Base.Find(grab.Id); double d = grab.Start - o.Start; grab.Start = o.Start; foreach (Clip c in ed.P.TrackOf(grab).Clips) if (c != grab && c.Start > o.Start) c.Start -= d; } ed.End(changed); ed.Seek(Math.Min(ed.Time, ed.P.Duration)); }
-                grab = null; ghostTrack = -9; InvalidateVisual();
+                Mode m = mode; mode = Mode.None; snapX = -1; Cursor = Cursors.Arrow; if (IsMouseCaptured) ReleaseMouseCapture(); Point p = At(e); if (m == Mode.Scrub) { int ti; Clip c = Hit(p, out ti); /* só um clique em cima dela: vale para o clipe que está embaixo */ if (held && !changed && p.Y >= RulerH) ed.Select(c == null ? null : c.Id, false); bool on = OnNeedle(p, c, ti, SeamAt(p)); v.Grip(on ? 1 : 0); if (on) Cursor = Mao.Aberta; }
+                if (m == Mode.Marquee) { if (box.Width < 4 && box.Height < 4) { ed.Select(null, false); if (ed.Player.Playing) ed.PlayPause(); ed.Seek(v.Needled(p.X)); } else { var ids = new List<string>(); for (int i = 0; i < ed.P.Tracks.Count; i++) foreach (Clip c in ed.P.Tracks[i].Clips) if (R(c, i).IntersectsWith(box)) ids.Add(c.Id); ed.SelectMany(ids); } }
+                else if (m == Mode.Press || (m == Mode.Seam || m == Mode.Fade) && !changed) { ed.Cancel(); } else if (m == Mode.Seam || m == Mode.Fade) ed.End(true); else if (m == Mode.Move) Drop(); else if (m == Mode.Left || m == Mode.Right) { if (m == Mode.Left && ed.P.Magnet && ed.P.TrackOf(grab).Main) { Clip o = Base.Find(grab.Id); double d = grab.Start - o.Start; grab.Start = o.Start; foreach (Clip c in ed.P.TrackOf(grab).Clips) if (c != grab && c.Start > o.Start) c.Start -= d; } ed.End(changed); ed.Seek(Math.Min(ed.Time, ed.P.Duration)); }
+                grab = null; ghostTrack = -9; v.Let(); InvalidateVisual();
             }
-            protected override void OnLostMouseCapture(MouseEventArgs e) { if (mode == Mode.Move || mode == Mode.Left || mode == Mode.Right || mode == Mode.Press || mode == Mode.Seam) { mode = Mode.None; ghostTrack = -9; snapX = -1; ed.Cancel(); InvalidateVisual(); } }
+            protected override void OnLostMouseCapture(MouseEventArgs e) { v.Let(); if (mode == Mode.Scrub) { mode = Mode.None; v.Grip(0); } if (mode == Mode.Move || mode == Mode.Left || mode == Mode.Right || mode == Mode.Press || mode == Mode.Seam || mode == Mode.Fade) { mode = Mode.None; ghostTrack = -9; snapX = -1; ed.Cancel(); InvalidateVisual(); } }
             new void Drop()
             {
                 List<Clip> s = ed.Selected.Where(c => !ed.P.TrackOf(c).Locked).ToList(); Track from = ed.P.TrackOf(grab);
@@ -269,7 +325,7 @@ namespace Klipa
 
             void Menu(Clip c)
             {
-                ContextMenu m; if (c == null) m = U.Menu(U.Item("Colar", "Ctrl+V", ed.Paste), U.Item("Marcador na agulha", "M", ed.Marker), new Separator(), U.Item("Ímã na faixa principal", null, () => ed.Edit(delegate { ed.P.Magnet = !ed.P.Magnet; }), true, ed.P.Magnet), U.Item("Ver tudo", "Shift+Z", v.ZoomFit));
+                ContextMenu m; if (c == null) m = U.Menu(U.Item("Colar", "Ctrl+V", ed.Paste), U.Item("Marcador na agulha", "M", ed.Marker), new Separator(), U.Item("Ímã na faixa principal", null, () => ed.Edit(delegate { ed.P.Magnet = !ed.P.Magnet; }), true, ed.P.Magnet), U.Item("Grudar nos cortes", null, () => v.Stick = !v.Stick, true, v.Stick), U.Item("Ver tudo", "Shift+Z", v.ZoomFit), new Separator(), v.RowItems()[0], v.RowItems()[1], v.RowItems()[2]);
                 else m = U.Menu(U.Item("Cortar na agulha", "S", ed.Split), U.Item("Tirar antes da agulha", "Q", () => ed.TrimTo(true)), U.Item("Tirar depois da agulha", "W", () => ed.TrimTo(false)), c.Kind == MediaKind.Video && !c.Frozen ? U.Item("Congelar o quadro", "F", ed.Freeze) : null, (c.Kind == MediaKind.Video || c.Kind == MediaKind.Audio) && !c.Frozen ? U.Item("Ao contrário", null, () => ed.Reverse(c, c.RevOf == null && ed.Turning(c) < 0), true, c.RevOf != null) : null, new Separator(), U.Item("Copiar", "Ctrl+C", ed.Copy), U.Item("Duplicar", "Ctrl+D", ed.Duplicate), c.Kind == MediaKind.Video && c.HasAudio ? U.Item(c.RevOf == null && Trilhas.Split(c.Path) ? "Separar jogo e voz" : "Separar o som", null, ed.Detach, !c.Mute) : null, c.Sounds ? U.Item(c.Mute ? "Ligar o som" : "Tirar o som", null, () => ed.Edit(delegate { foreach (Clip x in ed.Selected) x.Mute = !c.Mute; })) : null, new Separator(), U.Item("Apagar", "Del", () => ed.Delete(false)), U.Item("Apagar e fechar o buraco", "Shift+Del", () => ed.Delete(true))); m.PlacementTarget = this; m.IsOpen = true;
             }
 
@@ -285,7 +341,35 @@ namespace Klipa
                 dropping = false; Point p = e.GetPosition(this); e.Handled = true; Track t = dropTrack >= 0 && dropTrack < ed.P.Tracks.Count ? ed.P.Tracks[dropTrack] : null; string k = Kind(e.Data); if (k == "media") { string[] f = (string[])e.Data.GetData(DataFormats.FileDrop); if (f == null) f = ((string)e.Data.GetData("klipa")).Split('|').Skip(1).ToArray(); double at = dropT; bool above = dropTrack < 0 && ed.P.All.Any(); ed.Fetch(f, l => ed.AddMedia(l, at, t, above)); }
                 else if (k != "") { string[] a = ((string)e.Data.GetData("klipa")).Split('|'); Library.Drop(ed, a[0], a[1], dropT, null); } InvalidateVisual();
             }
-            protected override void OnMouseLeave(MouseEventArgs e) { near = false; hot = -1; hotSeam = null; ToolTip = null; InvalidateVisual(); Cursor = Cursors.Arrow; }
+            protected override void OnMouseLeave(MouseEventArgs e) { near = false; hot = hotHead = -1; if (mode == Mode.None) v.Grip(0); hotSeam = hotClip = null; hotDot = 0; ToolTip = null; InvalidateVisual(); Cursor = Cursors.Arrow; }
+        }
+    }
+
+    /// <summary>A mão que abre em cima da agulha e fecha quando ela é arrastada. O Windows não traz esses dois ponteiros.</summary>
+    static class Mao
+    {
+        static Cursor open, shut; public static Cursor Aberta { get { return open ?? (open = Make(false)); } } public static Cursor Fechada { get { return shut ?? (shut = Make(true)); } }
+        static Geometry Bar(double x, double top, double bottom, double r) { return new RectangleGeometry(new Rect(x - r, top, 2 * r, bottom - top), r, r); }
+        /// <summary>Desenhada numa área de 32 por 32: quatro dedos, a palma e o dedão.</summary>
+        internal static void Draw(DrawingContext d, bool fist)
+        {
+            double[] x = { 11.2, 15.6, 20, 24.2 }, top = fist ? new[] { 11.2, 10.2, 10.6, 12.2 } : new[] { 5.2, 3.4, 4.8, 8.4 }; Geometry all = new RectangleGeometry(new Rect(8.95, 12, 17.5, 16.6), 6.5, 6.5); for (int i = 0; i < 4; i++) all = Geometry.Combine(all, Bar(x[i], top[i], 21, 2.25), GeometryCombineMode.Union, null);
+            Geometry t = Bar(0, fist ? -5 : -7.5, 5, 2.3); t.Transform = new TransformGroup { Children = { new RotateTransform(fist ? -30 : -42), new TranslateTransform(fist ? 10.2 : 10.6, fist ? 20.6 : 21.4) } }; all = Geometry.Combine(all, t, GeometryCombineMode.Union, null);
+            Pen line = new Pen(Brushes.Black, 1.3) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round, LineJoin = PenLineJoin.Round }; d.DrawGeometry(Brushes.White, line, all); for (int i = 0; i < 3; i++) { double m = (x[i] + x[i + 1]) / 2; d.DrawLine(line, new Point(m, Math.Max(top[i], top[i + 1]) + 2), new Point(m, fist ? 15.6 : 15)); }
+        }
+        static Cursor Make(bool fist)
+        {
+            try
+            {
+                int[] size = { 32, 48, 64 }; List<byte[]> img = new List<byte[]>(); foreach (int n in size)
+                {
+                    DrawingVisual v = new DrawingVisual(); using (DrawingContext d = v.RenderOpen()) { d.PushTransform(new ScaleTransform(n / 32.0, n / 32.0)); Draw(d, fist); d.Pop(); } RenderTargetBitmap b = new RenderTargetBitmap(n, n, 96, 96, PixelFormats.Pbgra32); b.Render(v); byte[] px = new byte[n * n * 4]; new FormatConvertedBitmap(b, PixelFormats.Bgra32, null, 0).CopyPixels(px, n * 4, 0);
+                    System.IO.MemoryStream s = new System.IO.MemoryStream(); System.IO.BinaryWriter w = new System.IO.BinaryWriter(s); w.Write(40); w.Write(n); w.Write(n * 2); w.Write((short)1); w.Write((short)32); w.Write(0); w.Write(n * n * 4); w.Write(0); w.Write(0); w.Write(0); w.Write(0); for (int y = n - 1; y >= 0; y--) w.Write(px, y * n * 4, n * 4);
+                    int row = (n + 31) / 32 * 4; for (int y = n - 1; y >= 0; y--) { byte[] m = new byte[row]; for (int x = 0; x < n; x++) if (px[(y * n + x) * 4 + 3] == 0) m[x / 8] |= (byte)(128 >> x % 8); w.Write(m); } w.Flush(); img.Add(s.ToArray());
+                }
+                System.IO.MemoryStream o = new System.IO.MemoryStream(); System.IO.BinaryWriter q = new System.IO.BinaryWriter(o); q.Write((short)0); q.Write((short)2); q.Write((short)size.Length); int at = 6 + 16 * size.Length; for (int i = 0; i < size.Length; i++) { q.Write((byte)size[i]); q.Write((byte)size[i]); q.Write((short)0); q.Write((short)(size[i] / 2)); q.Write((short)(size[i] / 2)); q.Write(img[i].Length); q.Write(at); at += img[i].Length; } foreach (byte[] b in img) q.Write(b); q.Flush(); o.Position = 0; return new Cursor(o, true);
+            }
+            catch (Exception e) { Log.Write("ponteiro da mão", e); return Cursors.Hand; }
         }
     }
 }

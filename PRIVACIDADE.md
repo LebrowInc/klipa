@@ -12,17 +12,19 @@ Depois disso, as legendas são feitas no seu computador, mesmo sem internet. Par
 
 | Onde | O quê |
 |---|---|
-| `Vídeos\Klipa` | Seus clipes e vídeos exportados. Dá para trocar a pasta. |
+| `Vídeos\Klipa` | Seus clipes, suas partidas inteiras e os vídeos exportados. Dá para trocar a pasta. |
 | `%LOCALAPPDATA%\Klipa` | Ajustes, projeto a recuperar, versões anteriores dos projetos, cópias leves e cópias ao contrário dos vídeos, filtros trazidos e o registro de erros. |
 | `%LOCALAPPDATA%\Klipa\Fala` | O reconhecedor de fala das legendas, se você baixou. Sai junto quando você remove o Editor. |
-| `%LOCALAPPDATA%\Klipa\Gravando` | Os últimos minutos do jogo, enquanto a Live Screen grava. Some quando ela para. |
+| `%LOCALAPPDATA%\Klipa\Gravando` | A partida em andamento, enquanto a Live Screen grava. Quando o jogo fecha, ela vira um vídeo na sua pasta e isto some. |
 
 Fora o reconhecedor de fala, remover o programa não apaga essas pastas. Para apagar tudo, apague as duas.
 
 ## Bom saber
 
 - O microfone vem desligado no Recorder. Quando você liga, o clipe leva também uma faixa só com a sua voz. Dá para desligar isso em Ajustes > Som.
-- O limite de espaço também vem desligado. Com ele, os clipes mais antigos vão para a lixeira do Windows.
+- O Recorder vem guardando a partida inteira de cada jogo, em até 20 GB. Quando enche, as partidas mais antigas são apagadas de vez, sem passar pela lixeira. As que você marcou com "Nunca apagar", as renomeadas e as usadas em projetos do Editor ficam. Para mudar ou desligar: Ajustes > Clipes.
+- O limite dos clipes vem desligado. Com ele, os mais antigos vão para a lixeira do Windows.
+- Fechar a janela do Recorder não fecha o programa: ele fica ao lado do relógio. Para fechar, clique nele com o botão direito e em "Fechar de vez".
 - "Gravar só quando um jogo abrir" e "Escurecer se eu sair do jogo" vêm ligados. Sem eles, o que estiver na sua tela pode entrar no clipe.
 - Um projeto `.klipa` guarda o caminho dos seus vídeos, que costuma ter o seu nome de usuário. Lembre disso antes de mandar para alguém.
 - O registro de erros (`registro.txt`) também pode ter caminhos e nomes de arquivos. Leia antes de colar em uma conversa.

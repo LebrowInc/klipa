@@ -20,11 +20,11 @@ namespace Klipa
     public sealed class Home : Grid
     {
         sealed class Item { public string Path, Name, Pic, Side, Group; public bool Project, Open; }
-        readonly MainWindow win; readonly Logo giant = Logo.Gigante(); readonly Grid night = new Grid(); readonly StackPanel acts; readonly Fileira cells = new Fileira(); readonly Border edge = new Border { BorderBrush = Brushes.White, BorderThickness = new Thickness(4), Visibility = Visibility.Collapsed, IsHitTestVisible = false }; readonly TextBlock drop; int scan; bool over, came; readonly Button go;
+        readonly MainWindow win; readonly Logo giant = Logo.Gigante(); readonly Grid night = new Grid(); readonly StackPanel acts; readonly Fileira cells = new Fileira(); readonly Border edge = new Border { BorderBrush = Brushes.White, BorderThickness = new Thickness(4), Visibility = Visibility.Collapsed, IsHitTestVisible = false }; readonly TextBlock drop, by = U.T("Criado por " + Logo.Autor, 14, "Mut"); int scan; bool over, came; readonly Button go;
         public Home(MainWindow w)
         {
             win = w; Background = Brushes.Black; giant.HorizontalAlignment = HorizontalAlignment.Left; giant.VerticalAlignment = VerticalAlignment.Top; Children.Add(giant); U.Night(night); Children.Add(night); Children.Add(edge);
-            go = U.Btn("", () => { if (win.Working) win.Resume(); else win.ImportDialog(); }, "Pill"); drop = U.T("Pode soltar", 16, "Text"); drop.Margin = new Thickness(1, 22, 0, 0); drop.Visibility = Visibility.Hidden; acts = U.V(U.H(10, go, U.Btn("Novo projeto", win.StartEmpty, "Plain"), U.Btn("Abrir projeto", win.OpenDialog, "Plain")), drop); acts.HorizontalAlignment = HorizontalAlignment.Left; acts.VerticalAlignment = VerticalAlignment.Top; night.Children.Add(acts);
+            go = U.Btn("", () => { if (win.Working) win.Resume(); else win.ImportDialog(); }, "Pill"); drop = U.T("Pode soltar", 16, "Text"); drop.Margin = new Thickness(1, 22, 0, 0); drop.Visibility = Visibility.Hidden; acts = U.V(U.H(10, go, U.Btn("Novo projeto", win.StartEmpty, "Plain"), U.Btn("Abrir projeto", win.OpenDialog, "Plain")), drop); acts.HorizontalAlignment = HorizontalAlignment.Left; acts.VerticalAlignment = VerticalAlignment.Top; night.Children.Add(acts); by.HorizontalAlignment = HorizontalAlignment.Right; by.VerticalAlignment = VerticalAlignment.Top; by.Visibility = Visibility.Collapsed; night.Children.Add(by);
             cells.VerticalAlignment = VerticalAlignment.Bottom; cells.Margin = new Thickness(0, 0, 0, 24); night.Children.Add(cells); acts.Visibility = giant.Visibility = Visibility.Collapsed;
             AllowDrop = true; DragEnter += (o, e) => Hold(e); DragOver += (o, e) => Hold(e); DragLeave += (o, e) => { Point p = e.GetPosition(this); if (p.X <= 1 || p.Y <= 1 || p.X >= ActualWidth - 1 || p.Y >= ActualHeight - 1) Calm(); }; Drop += (o, e) => { string[] f = e.Data.GetData(DataFormats.FileDrop) as string[]; Calm(); if (f != null) win.OpenFiles(f); e.Handled = true; }; IsVisibleChanged += delegate { if (IsVisible) Fill(); }; SizeChanged += delegate { Fit(); };
         }
@@ -35,6 +35,7 @@ namespace Klipa
         void Fit()
         {
             double w = ActualWidth, h = ActualHeight; if (w < 50) return; double strip = cells.Count > 0 ? 224 : 0, free = h - strip, q = Math.Max(.4, Math.Min(w / 1440, (free - 160) / 446)), y = Math.Max(56, free * .533 - 296 * q); giant.Width = 1440 * q; giant.Height = 400 * q; giant.Margin = new Thickness(0, y, 0, 0); acts.Margin = new Thickness(Math.Min(372 * q, w - 520), y + 446 * q, 0, 0);
+            /* termina onde o "a" do logo termina ou, sem espaço ali, na beirada da janela; se nem assim couber ao lado dos botões, some */ by.Visibility = Visibility.Visible; by.Margin = new Thickness(0); by.Measure(new Size(9999, 999)); acts.Measure(new Size(9999, 999)); double room = acts.DesiredSize.Width + by.DesiredSize.Width + 30, end = 1353 * q; if (room > end) end = w - 36; by.Margin = new Thickness(0, y + 446 * q + 17, w - end, 0); if (acts.Visibility != Visibility.Visible || room > end) by.Visibility = Visibility.Collapsed;
         }
 
         // ---- o projeto aberto, os outros projetos e, no espaço que sobrar, os clipes do Recorder ----
