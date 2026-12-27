@@ -70,7 +70,7 @@ namespace Klipa
     public static class Apoio
     {
         /// <summary>A chave Pix de quem fez o Klipa. Vazia, o pedido de apoio não aparece em lugar nenhum.</summary>
-        public static string Chave = "";
+        public static string Chave = "cb8fb6a1-55b0-4120-8636-da849bc397ad";
         const string Nome = "LEBROWINC", Cidade = "BRASIL"; public static bool On { get { return Chave != ""; } } static string Day(int more) { return DateTime.Today.AddDays(more).ToString("yyyy-MM-dd"); }
         /// <summary>Está na hora de aparecer? No máximo uma vez por dia; "Agora não" descansa um mês.</summary>
         public static bool Due(Settings s) { return On && string.CompareOrdinal(Day(0), s.SupportAfter ?? "") >= 0; }

@@ -14,7 +14,7 @@ Corta, monta e exporta seus vídeos.
 
 Salva os últimos minutos do jogo com um botão, e guarda a partida inteira.
 
-São independentes: baixe um ou os dois. Com os dois instalados, os clipes do Recorder aparecem no Editor.
+São independentes: baixe um ou os dois. Quando sai versão nova, o próprio programa avisa e se atualiza. Com os dois instalados, os clipes do Recorder aparecem no Editor.
 
 Windows 10 (1903 ou mais novo) ou 11, 64 bits. Não pede senha de administrador.
 
@@ -52,7 +52,11 @@ Get-FileHash .\Instalar-Klipa-Editor.exe
 - Guarda a partida inteira: se você não salvou nenhum clipe, ela está lá depois
 - Fechou a janela, ele continua no cantinho, ao lado do relógio, com os últimos clipes
 - Marca um momento com Alt+F8, para achar a jogada depois sem procurar
-- Só grava com um jogo aberto, e para sozinho quando ele fecha
+- Em alguns jogos, marca as suas jogadas sozinho, se você ligar
+- Fecha uma partida e começa outra sem sair do jogo, com Alt+F7
+- Grava direto a tela inteira ou só um programa, com ou sem som, com Alt+F9
+- Só grava com um jogo aberto, e para sozinho quando ele fecha. Lançadores não contam
+- Se o driver da placa de vídeo cair, volta sozinho e salva o que já tinha gravado
 - Esconde a sua tela se você sair do jogo
 - Guarda o jogo, os outros programas e a sua voz em faixas separadas, ou grava só o jogo
 - Grava em HEVC, com arquivos menores
@@ -61,6 +65,19 @@ Get-FileHash .\Instalar-Klipa-Editor.exe
 ## Achou um problema ou teve uma ideia?
 
 [Conte aqui](../../issues/new/choose). As ideias que já chegaram estão [nesta lista](../../issues?q=is%3Aopen+label%3Aideia+sort%3Areactions-%2B1-desc): deixe um 👍 nas que você também quer. Se for uma falha de segurança, veja [SECURITY.md](SECURITY.md).
+
+## Apoiar
+
+![Apoie com Pix: aponte a câmera do app do seu banco para o código](docs/fotos/apoiar.png)
+
+<details>
+<summary>Copiar o código Pix</summary>
+
+```
+00020126580014br.gov.bcb.pix0136cb8fb6a1-55b0-4120-8636-da849bc397ad5204000053039865802BR5909LEBROWINC6006BRASIL62070503***6304CDBB
+```
+
+</details>
 
 ## Privacidade
 

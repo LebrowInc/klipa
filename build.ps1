@@ -4,13 +4,13 @@ param([switch]$SoMotor,[string]$Pasta="dist",[ValidateSet('tudo','editor','recor
 $ErrorActionPreference = 'Stop'
 $raiz = $PSScriptRoot; $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"; $out = Join-Path $raiz $Pasta; New-Item -ItemType Directory -Force $out | Out-Null
 $refs = 'System.dll','System.Core.dll','System.Xaml.dll','System.Web.Extensions.dll','System.Drawing.dll','System.Windows.Forms.dll','WPF\WindowsBase.dll','WPF\PresentationCore.dll','WPF\PresentationFramework.dll' | ForEach-Object { "/r:$fw\$_" }
-$motor = 'Seguro','Interop','Gpu','Model','Receitas','Gif','Media','Compositor','Audio','Estudio','Player','Export','Assist','Reverso','Trilhas','Recorder','Partidas','Music','Sons','Legendas'
+$motor = 'Seguro','Interop','Gpu','Model','Receitas','Gif','Media','Compositor','Audio','Estudio','Player','Export','Assist','Reverso','Trilhas','Olho','Janela','Recorder','Partidas','Music','Sons','Legendas'
 # O reconhecedor de fala usa o executor de redes do próprio Windows. A descrição dele também já vem no Windows.
 $fala = @('Windows.AI','Windows.Foundation','Windows.Storage','Windows.Media','Windows.Graphics' | ForEach-Object { "/r:$env:WINDIR\System32\WinMetadata\$_.winmd" }) + @('System.Runtime','System.Collections','System.Runtime.WindowsRuntime','System.Runtime.InteropServices.WindowsRuntime' | ForEach-Object { "/r:$fw\$_.dll" })
 $listas = @{
-  motor    = $motor + 'Fala','Ouvido','Voz','SelfTest','Settings','EngineMain','Clipes','Marca','Ui','Apoio'
-  recorder = $motor + 'Settings','Teclas','Jogos','Acervo','Aviso','Agente','Ui','Marca','Vidro','Apoio','Fita','Clipes','RecTela','Cantinho','RecAjustes','RecTest'
-  editor   = @(Get-ChildItem "$raiz\src\*.cs" | ForEach-Object BaseName | Where-Object { $_ -notin 'EngineMain','Jogos','Acervo','Aviso','Agente','Fita','RecTela','Cantinho','RecAjustes','RecTest','SelfTest' })
+  motor    = $motor + 'Fala','Ouvido','Voz','SelfTest','Settings','EngineMain','Clipes','Marca','Ui','Apoio','Novo','Jogadas'
+  recorder = $motor + 'Queda','Escolha','Settings','Teclas','Jogos','Acervo','Herois','Cenas','Aviso','Agente','Ui','Marca','Vidro','Apoio','Fita','Clipes','Novo','NovoCartao','Jogadas','RecTela','Cantinho','RecAjustes','RecTest'
+  editor   = @(Get-ChildItem "$raiz\src\*.cs" | ForEach-Object BaseName | Where-Object { $_ -notin 'EngineMain','Queda','Escolha','Jogos','Acervo','Herois','Cenas','Aviso','Agente','Jogadas','Fita','RecTela','Cantinho','RecAjustes','RecTest','SelfTest' })
 }
 # As letras vão dentro de cada programa, no formato que o Windows usa para achar recursos (<programa>.g.resources).
 # As de fontes\extras são para os textos do vídeo, então só o Editor carrega.

@@ -83,8 +83,10 @@ namespace Klipa
     /// <summary>A bandeirinha de um momento marcado: um risco fino com a ponta em cima. A mesma na fita, no corte e no Editor.</summary>
     public static class Bandeira
     {
+        /// <summary>O roxo do Recorder marca os momentos em todo lugar.</summary>
+        public static readonly Brush Cor = Dobra.B("#9A6BFF"), Aceso = Dobra.B("#C9B2FF");
         static readonly Brush shade = Shade(); static Brush Shade() { Brush b = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)); b.Freeze(); return b; } static readonly Geometry tip = Tip(); static Geometry Tip() { StreamGeometry g = new StreamGeometry(); using (StreamGeometryContext c = g.Open()) { c.BeginFigure(new Point(-1, 0), true, true); c.LineTo(new Point(13, 0), true, false); c.LineTo(new Point(9, 6), true, false); c.LineTo(new Point(13, 12), true, false); c.LineTo(new Point(-1, 12), true, false); } g.Freeze(); return g; }
-        public static void Draw(DrawingContext d, double x, double y, double h, bool lit) { x = Math.Round(x); Brush b = lit ? Brushes.White : Logo.Claro; d.DrawRectangle(shade, null, new Rect(x - 2, y, 4, h)); d.DrawRectangle(b, null, new Rect(x - 1, y, 2, h)); d.PushTransform(new TranslateTransform(x, y)); d.DrawGeometry(shade, new Pen(shade, 2), tip); d.DrawGeometry(b, null, tip); d.Pop(); }
+        public static void Draw(DrawingContext d, double x, double y, double h, bool lit) { x = Math.Round(x); Brush b = lit ? Aceso : Cor; d.DrawRectangle(shade, null, new Rect(x - 2, y, 4, h)); d.DrawRectangle(b, null, new Rect(x - 1, y, 2, h)); d.PushTransform(new TranslateTransform(x, y)); d.DrawGeometry(shade, new Pen(shade, 2), tip); d.DrawGeometry(b, null, tip); d.Pop(); }
     }
 
     /// <summary>O K do Klipa: uma fita dobrada em três chapas. O braço de baixo é o avesso dela, por isso é mais apagado.</summary>
@@ -134,7 +136,7 @@ namespace Klipa
         public static BitmapSource Icone(int n, bool recorder)
         {
             bool s = n < 40; double z = n * (s ? .66 : .58), px = (n - z * Dobra.Largo) / 2, py = (n - z) / 2; if (s) { z = Math.Round(z / 2) * 2; px = Math.Round((n - z * Dobra.Largo) / 2); py = Math.Round((n - z) / 2); } DrawingVisual v = new DrawingVisual();
-            using (DrawingContext d = v.RenderOpen()) { Rect all = new Rect(0, 0, n, n); d.PushClip(new RectangleGeometry(all, n * .22, n * .22)); d.DrawRectangle(recorder ? Dobra.G(0, 0, 1, 1, 0, "#FF5A2A", 1, "#F2330A") : Dobra.G(0, 0, 1, 1, 0, "#26282D", .5, "#0B0C0E", 1, "#000000"), null, all); Dobra.K(d, px, py, z, recorder ? Dobra.Branco : s ? Dobra.Chapado : Dobra.Aco); d.Pop(); }
+            using (DrawingContext d = v.RenderOpen()) { Rect all = new Rect(0, 0, n, n); d.PushClip(new RectangleGeometry(all, n * .22, n * .22)); d.DrawRectangle(recorder ? Dobra.G(0, 0, 1, 1, 0, "#9A6BFF", 1, "#5420DB") : Dobra.G(0, 0, 1, 1, 0, "#26282D", .5, "#0B0C0E", 1, "#000000"), null, all); Dobra.K(d, px, py, z, recorder ? Dobra.Branco : s ? Dobra.Chapado : Dobra.Aco); d.Pop(); }
             RenderTargetBitmap r = new RenderTargetBitmap(n, n, 96, 96, PixelFormats.Pbgra32); r.Render(v); r.Freeze(); return r;
         }
     }

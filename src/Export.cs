@@ -84,7 +84,7 @@ namespace Klipa
         /// <summary>Envia o quadro desenhado em NextTarget.</summary>
         public void Submit(long time)
         {
-            IntPtr s; if (keyEvery > 0 && sent++ % keyEvery == 0) Tune(G.ForceKey, 1);
+            IntPtr s; if (sent++ % Math.Max(1, keyEvery) == 0 && keyEvery > 0) Tune(G.ForceKey, 1);
             if (viaGpu) { gpu.Flush(); s = MF.Wrap(cur.Buf, time, dur); }
             else
             {
@@ -101,6 +101,8 @@ namespace Klipa
             long a = audioFrames * 10000000L / 48000; audioFrames += frames; long e = audioFrames * 10000000L / 48000; IntPtr s = MF.Sample(b, frames * 4, a, e - a);
             int hr = Com.Call(w, 6, Com.N(au), (void*)s); Com.Release(ref s); Com.Check(hr, "Codificar som");
         }
+        /// <summary>Nenhum quadro entrou ainda.</summary>
+        public bool Empty { get { return sent == 0; } }
         public void Finish() { if (done) return; done = true; Com.Check(Com.Call(w, 11), "Fechar o arquivo"); }
         public void Dispose() { Com.Release(ref codec); Com.Release(ref w); foreach (Slot s in pool) { Com.Release(ref s.Buf); s.Tex.Dispose(); } pool.Clear(); }
     }

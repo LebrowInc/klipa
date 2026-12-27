@@ -1,5 +1,6 @@
 // Instalador do Klipa. O mesmo código vira três programas: o do Editor, o do Recorder e o que remove. Cada um mexe só no seu; o outro, se existir, fica como está.
 // Copia para a pasta do usuário, sem pedir administrador. Quieto: Instalar-Klipa-Editor.exe --quieto [--pasta <pasta>]   ou   "Remover Klipa Editor.exe" --remover --quieto
+// Chamado pelo próprio programa ao se atualizar: --atualizar --espera <processo> mostra o andamento e abre o programa de novo; com --quieto no lugar, troca em silêncio.
 using System;
 using System.Collections.Generic;
 using System.Diagnostics;
@@ -30,7 +31,7 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Klipa")]
 [assembly: AssemblyCompany(Klipa.Logo.Autor)]
 [assembly: AssemblyCopyright("© 2026 " + Klipa.Logo.Autor)]
-[assembly: AssemblyVersion("0.21.0.0")]
+[assembly: AssemblyVersion("0.22.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
 namespace Klipa { static class U { public static Brush B(string s) { Brush b = (Brush)new BrushConverter().ConvertFromString(s); b.Freeze(); return b; } } }
@@ -58,8 +59,26 @@ static class Setup
     {
         bool remove = a.Contains("--remover") || !Has(mine.File), quiet = a.Contains("--quieto"); int i = Array.IndexOf(a, "--pasta"); if (i >= 0 && i + 1 < a.Length) { Dir = Path.GetFullPath(a[i + 1]); system = false; } int dd = Array.IndexOf(a, "--dados"); if (dd >= 0 && dd + 1 < a.Length) data = Path.GetFullPath(a[dd + 1]); int ph = Array.IndexOf(a, "--fotos"); if (ph >= 0 && ph + 1 < a.Length) return Photos(a[ph + 1]);
         if (remove && i < 0) { string d = Path.GetDirectoryName(Me); if (File.Exists(Path.Combine(d, mine.File))) Dir = d; }
-        if (quiet) { try { if (remove) Remove(); else Install(false, Boots()); return 0; } catch (Exception e) { File.WriteAllText(Path.Combine(Path.GetTempPath(), "klipa-instalador.txt"), e.ToString()); return 1; } } return new Application().Run(remove ? Bye() : Choose());
+        int es = Array.IndexOf(a, "--espera"), pid; if (es >= 0 && es + 1 < a.Length && int.TryParse(a[es + 1], out pid)) old = pid; if (a.Contains("--atualizar") && !remove) return new Application().Run(Renew());
+        if (quiet) { try { Leaving(); if (remove) Remove(); else Install(false, Boots()); return 0; } catch (Exception e) { File.WriteAllText(Path.Combine(Path.GetTempPath(), "klipa-instalador.txt"), e.ToString()); return 1; } } return new Application().Run(remove ? Bye() : Choose());
     }
+
+    static int old;
+    /// <summary>Quem nos chamou está fechando: espera ele sair, para o arquivo ficar livre.</summary>
+    static void Leaving() { if (old == 0) return; try { using (Process p = Process.GetProcessById(old)) p.WaitForExit(60000); } catch (ArgumentException) { } catch (InvalidOperationException) { } old = 0; }
+    /// <summary>A atualização pedida dentro do programa: sem escolhas, e ele abre de novo no fim.</summary>
+    static Tela Renew()
+    {
+        Tela w = new Tela(); Titulo t = new Titulo("Atualizando", 58); TextBlock p = Say("O " + mine.Name + " abre sozinho.", 17, soft); Button go = null, no = B("Fechar", false, delegate { w.Close(); }); bool busy = false; w.Closing += (o, e) => { if (busy) e.Cancel = true; }; Action run = null;
+        run = delegate
+        {
+            busy = true; t.Text = "Atualizando"; p.Text = "O " + mine.Name + " abre sozinho."; p.Foreground = soft; go.Visibility = no.Visibility = Visibility.Collapsed; Exception bad = null;
+            Thread h = new Thread(delegate () { try { Leaving(); Install(false, Boots()); } catch (Exception e) { bad = e; } w.Dispatcher.BeginInvoke(new Action(delegate { busy = false; if (bad == null) { Again(); w.Close(); return; } t.Text = "Não atualizou"; p.Text = bad.Message; p.Foreground = wrong; go.Visibility = no.Visibility = Visibility.Visible; })); }); h.SetApartmentState(ApartmentState.STA); h.IsBackground = true; h.Start();
+        };
+        go = B("Tentar de novo", true, delegate { run(); }); go.IsDefault = true; w.Put(Face(), Low(t, 20), Low(p, 12), Low(go, 28), no); go.Visibility = no.Visibility = Visibility.Collapsed; w.ContentRendered += delegate { run(); }; return w;
+    }
+    /// <summary>Numa pasta de teste, só abre com a pasta de dados de teste: nunca com os dados da pessoa.</summary>
+    static void Again() { if (system || data != null) Process.Start(new ProcessStartInfo(mine.Exe, data == null ? "" : "--dados \"" + data + "\"") { UseShellExecute = false, WorkingDirectory = Dir }).Dispose(); }
 
     // ---------------- instalar e remover ----------------
     /// <summary>O Recorder não tem nada por salvar: motor e janela fecham quando pedimos. O Editor pode ter um projeto aberto, então quem fecha é a pessoa.</summary>
@@ -94,15 +113,18 @@ static class Setup
     static void Install(bool desk, bool boot)
     {
         bool was = mine.Running(); Free(); Directory.CreateDirectory(Dir); Put(mine.File, mine.Exe); Put("licencas.txt", Papers); Put("remover", mine.Out); Part(); if (!system) return; if (was) Process.Start(new ProcessStartInfo(mine.Exe, "--fundo") { UseShellExecute = false }).Dispose();
-        Link(mine, mine.Menu); if (desk) Link(mine, mine.Desk); if (mine == editor) Tie(true); else { RunValue("Klipa", null); RunValue("Klipa Recorder", boot ? "\"" + mine.Exe + "\" --fundo" : null); } Register(mine);
+        Link(mine, mine.Menu); if (desk) Link(mine, mine.Desk); if (mine == editor) Tie(true); else { RunValue("Klipa", null); RunValue("Klipa Recorder", boot ? "\"" + mine.Exe + "\" --fundo" : null); } Register(mine); Icons(true);
     }
+    [System.Runtime.InteropServices.DllImport("shell32.dll", CharSet = System.Runtime.InteropServices.CharSet.Unicode)] static extern void SHChangeNotify(int what, uint how, string a, IntPtr b);
+    /// <summary>O Windows guarda uma cópia do ícone de cada programa e continua mostrando a antiga depois da troca. Isto manda ele ler de novo, na área de trabalho, no menu Iniciar e nos projetos.</summary>
+    static void Icons(bool here) { try { if (here) foreach (string f in new[] { mine.Exe, mine.Out, mine.Menu, mine.Desk }) if (File.Exists(f)) SHChangeNotify(0x2000, 0x1005, f, IntPtr.Zero); SHChangeNotify(0x08000000, 0x1000, null, IntPtr.Zero); } catch (Exception) { /* o ícone velho não impede de usar */ } }
     static void Link(App_ a, string p) { Type t = Type.GetTypeFromProgID("WScript.Shell"); object sh = Activator.CreateInstance(t), l = t.InvokeMember("CreateShortcut", BindingFlags.InvokeMethod, null, sh, new object[] { p }); Type u = l.GetType(); Action<string, object> set = (n, v) => u.InvokeMember(n, BindingFlags.SetProperty, null, l, new[] { v }); set("TargetPath", a.Exe); set("WorkingDirectory", Dir); set("Description", a.Note); u.InvokeMember("Save", BindingFlags.InvokeMethod, null, l, null); }
     /// <summary>O reconhecedor de fala que o Editor baixou. São centenas de MB que não servem a mais ninguém.</summary>
     static void Speech() { string d = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), @"Klipa\Fala"); try { foreach (string f in new[] { "klipa-fala-1.bin", "klipa-fala-1.bin.parte" }) File.Delete(Path.Combine(d, f)); Directory.Delete(d); } catch (IOException) { } catch (UnauthorizedAccessException) { } }
     /// <summary>Apaga só o que o instalador deste programa pôs, e o reconhecedor de fala. Vídeos, clipes, projetos e ajustes ficam.</summary>
     static void Remove()
     {
-        Free(); if (File.Exists(mine.Exe)) File.Delete(mine.Exe); if (!other.Here && File.Exists(Papers)) File.Delete(Papers); if (system) { File.Delete(mine.Menu); File.Delete(mine.Desk); Registry.CurrentUser.DeleteSubKeyTree(mine.Key, false); if (mine == editor) { Tie(false); Speech(); } else RunValue("Klipa Recorder", null); }
+        Free(); if (system && mine == recorder && File.Exists(mine.Exe)) try { using (Process q = Process.Start(new ProcessStartInfo(mine.Exe, "--limpar") { UseShellExecute = false })) q.WaitForExit(10000); } catch (Exception) { } if (File.Exists(mine.Exe)) File.Delete(mine.Exe); if (!other.Here && File.Exists(Papers)) File.Delete(Papers); if (system) { File.Delete(mine.Menu); File.Delete(mine.Desk); Registry.CurrentUser.DeleteSubKeyTree(mine.Key, false); if (mine == editor) { Tie(false); Speech(); } else RunValue("Klipa Recorder", null); Icons(false); }
         // um programa não apaga a si mesmo: o Windows faz isso logo depois de ele fechar. Os dois comandos vão com o caminho completo, para não serem trocados por outros de mesmo nome
         string sys = Environment.SystemDirectory; if (string.Equals(Me, mine.Out, StringComparison.OrdinalIgnoreCase)) Process.Start(new ProcessStartInfo(Path.Combine(sys, "cmd.exe"), "/d /c \"\"" + Path.Combine(sys, "ping.exe") + "\" -n 3 127.0.0.1 >nul & del \"" + mine.Out + "\" & rmdir \"" + Dir + "\"\"") { CreateNoWindow = true, UseShellExecute = false, WorkingDirectory = sys }).Dispose(); else { if (File.Exists(mine.Out)) File.Delete(mine.Out); if (Directory.Exists(Dir) && Directory.GetFileSystemEntries(Dir).Length == 0) Directory.Delete(Dir); }
     }

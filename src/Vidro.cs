@@ -60,9 +60,12 @@ namespace Klipa
     {
         static DependencyProperty P(string n) { return DependencyProperty.Register(n, typeof(Brush), typeof(Vidro), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender)); } static readonly DependencyProperty FundoProperty = P("Fundo"), TintaProperty = P("Tinta"), ClaroProperty = P("Claro"), BordaProperty = P("Borda"), FocoProperty = P("Foco"), LinhaProperty = P("Linha"); Brush Cor(DependencyProperty p) { return (Brush)GetValue(p); } static Pen Caneta(Brush b, double w) { Pen p = new Pen(b, w); if (p.CanFreeze) p.Freeze(); return p; }
         static readonly DependencyProperty BrilhoProperty = DependencyProperty.Register("Brilho", typeof(double), typeof(Vidro), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
-        FrameworkElement fora; Rect lugar, onde; ImageSource atras; bool aceso, marcado; public double Raio = 32;
-        /// <param name="tipo">Vidro, nas telas de luz forte; Mesa, onde se trabalha; Folha, nas janelas de dentro</param>
-        public Vidro(string tipo = "Vidro") { fora = this; SetResourceReference(FundoProperty, tipo + "Fundo"); if (tipo == "Vidro") SetResourceReference(TintaProperty, "VidroTinta"); SetResourceReference(ClaroProperty, "VidroBrilho"); SetResourceReference(BordaProperty, tipo == "Mesa" ? "MesaBorda" : "VidroBorda"); SetResourceReference(FocoProperty, "VidroFoco"); SetResourceReference(LinhaProperty, "VidroLinha"); }
+        FrameworkElement fora; Rect lugar, onde; ImageSource atras; bool aceso, marcado, cheio; public double Raio = 32;
+        /// <param name="tipo">Vidro, nas telas de luz forte; Mesa, onde se trabalha; Folha, nas janelas de dentro; Cheio, sem transparência, para o que chama</param>
+        public Vidro(string tipo = "Vidro") { fora = this; cheio = tipo == "Cheio"; SetResourceReference(FundoProperty, cheio ? "Text" : tipo + "Fundo"); if (tipo == "Vidro") SetResourceReference(TintaProperty, "VidroTinta"); SetResourceReference(ClaroProperty, "VidroBrilho"); SetResourceReference(BordaProperty, tipo == "Mesa" ? "MesaBorda" : "VidroBorda"); SetResourceReference(FocoProperty, "VidroFoco"); SetResourceReference(LinhaProperty, "VidroLinha"); }
+        ImageSource foto; static readonly Brush sombra = Dobra.G(0, 0, 0, 1, 0, "#40000000", .3, "#59000000", .62, "#D9000000", 1, "#F2000000");
+        /// <summary>Uma imagem no lugar do vidro, escurecida embaixo, onde fica o texto.</summary>
+        public ImageSource Foto { set { foto = value; InvalidateVisual(); } }
         /// <summary>Onde o painel está, na tela em que ele mora.</summary>
         public Rect Lugar { get { return lugar; } }
         public FrameworkElement Fora { get { return fora; } }
@@ -72,9 +75,10 @@ namespace Klipa
         public bool Aceso { get { return aceso; } set { if (aceso == value) return; aceso = value; if (SystemParameters.ClientAreaAnimation && IsVisible) BeginAnimation(BrilhoProperty, new DoubleAnimation(value ? 1 : 0, TimeSpan.FromMilliseconds(140))); else { BeginAnimation(BrilhoProperty, null); SetValue(BrilhoProperty, value ? 1.0 : 0.0); } } }
         /// <summary>Borda branca inteira: escolhido pelo teclado, ou pronto para receber um arquivo.</summary>
         public bool Marcado { get { return marcado; } set { if (marcado == value) return; marcado = value; InvalidateVisual(); } }
+        static Brush Escuro(bool noite) { return noite ? Dobra.B("#1A000000") : Dobra.B("#2EFFFFFF"); }
         protected override void OnRender(DrawingContext d)
         {
-            double w = ActualWidth, h = ActualHeight; if (w < 4 || h < 4) return; Rect r = new Rect(0, 0, w, h); double q = Math.Min(Raio, h / 2), b = (double)GetValue(BrilhoProperty), e = marcado ? 1.2 : .65; d.PushClip(new RectangleGeometry(r, q, q)); d.DrawRectangle(Cor(FundoProperty), null, r); if (atras != null) d.DrawImage(atras, onde); d.DrawRectangle(Cor(TintaProperty), null, r); if (b > 0) { d.PushOpacity(b); d.DrawRectangle(Cor(ClaroProperty), null, r); d.Pop(); } d.Pop(); if (!U.Dark) { /* no claro, um fio escuro por fora dá o contorno e o branco fica por dentro */ d.DrawRoundedRectangle(null, Caneta(Cor(LinhaProperty), 1), new Rect(.5, .5, w - 1, h - 1), q - .5, q - .5); e += 1; } d.DrawRoundedRectangle(null, marcado ? Caneta(Cor(FocoProperty), 2.4) : Caneta(Cor(BordaProperty), 1.3), new Rect(e, e, w - 2 * e, h - 2 * e), q - e, q - e);
+            double w = ActualWidth, h = ActualHeight; if (w < 4 || h < 4) return; Rect r = new Rect(0, 0, w, h); double q = Math.Min(Raio, h / 2), b = (double)GetValue(BrilhoProperty), e = marcado ? 1.2 : .65; d.PushClip(new RectangleGeometry(r, q, q)); d.DrawRectangle(Cor(FundoProperty), null, r); if (foto != null) { double k = Math.Max(w / foto.Width, h / foto.Height); d.DrawImage(foto, new Rect((w - foto.Width * k) / 2, (h - foto.Height * k) / 3, foto.Width * k, foto.Height * k)); d.DrawRectangle(sombra, null, r); } else { if (atras != null && !cheio) d.DrawImage(atras, onde); d.DrawRectangle(Cor(TintaProperty), null, r); } if (b > 0) { d.PushOpacity(b); d.DrawRectangle(cheio ? Escuro(U.Dark) : Cor(ClaroProperty), null, r); d.Pop(); } d.Pop(); if (!U.Dark) { /* no claro, um fio escuro por fora dá o contorno e o branco fica por dentro */ d.DrawRoundedRectangle(null, Caneta(Cor(LinhaProperty), 1), new Rect(.5, .5, w - 1, h - 1), q - .5, q - .5); e += 1; } d.DrawRoundedRectangle(null, marcado ? Caneta(Cor(FocoProperty), 2.4) : Caneta(Cor(BordaProperty), 1.3), new Rect(e, e, w - 2 * e, h - 2 * e), q - e, q - e);
         }
         /// <summary>O painel inteiro vira um botão.</summary>
         public Button Botao(string name, Action go)
@@ -165,25 +169,28 @@ namespace Klipa
     }
 
     /// <summary>Um cartão das boas-vindas.</summary>
-    public sealed class Cartao { public string Icone, Nome, Texto; /* um controle embaixo do texto */ public FrameworkElement Extra; /* o texto na tela, para quem muda com o controle */ public TextBlock Fala; }
+    public sealed class Cartao { public string Icone, Nome, Texto; /* este cartão é o próprio botão de começar */ public bool Comeca; }
 
     /// <summary>Boas-vindas numa tela só: o que o programa faz, em poucos cartões, e um botão. Aparece uma vez.</summary>
     public sealed class Boasvindas : Grid
     {
-        readonly Letreiro big = new Letreiro(); readonly Luzes luz = new Luzes(); readonly List<Vidro> cards = new List<Vidro>(); readonly string title; readonly Button go; readonly TextBlock line; readonly Grid page = new Grid(); double alto;
+        readonly Letreiro big = new Letreiro(); readonly Luzes luz = new Luzes(); readonly List<Vidro> cards = new List<Vidro>(); readonly string title; readonly Button go; readonly bool solto; readonly TextBlock line; readonly Grid page = new Grid(); double alto;
         public Boasvindas(string titulo, string linha, Cartao[] l, Action fim)
         {
             title = titulo; Children.Add(luz); luz.Mostrar("ligada"); page.Children.Add(big); foreach (Cartao c in l)
             {
-                Border i = new Border { Width = 48, Height = 48, CornerRadius = new CornerRadius(24), Child = U.Glyph(c.Icone, 21) }; i.SetResourceReference(Border.BackgroundProperty, "Pilula"); ((TextBlock)i.Child).HorizontalAlignment = HorizontalAlignment.Center; TextBlock n = U.T(c.Nome, 21, "Text"), t = U.T(c.Texto, 15, "Mut"); i.HorizontalAlignment = HorizontalAlignment.Left; i.VerticalAlignment = VerticalAlignment.Top; c.Fala = t; t.LineHeight = 21; t.Margin = new Thickness(0, 8, 0, 0); StackPanel s = U.V(n, t); if (c.Extra != null) { c.Extra.Margin = new Thickness(0, 16, 0, 0); s.Children.Add(c.Extra); } s.VerticalAlignment = VerticalAlignment.Bottom; Grid g = new Grid { Margin = new Thickness(24, 22, 20, 24) }; g.Children.Add(i); g.Children.Add(s); Vidro v = new Vidro { Child = g }; cards.Add(v); page.Children.Add(v);
+                Border i = new Border { Width = 48, Height = 48, CornerRadius = new CornerRadius(24), Child = U.Glyph(c.Icone, 21) }; i.SetResourceReference(Border.BackgroundProperty, "Pilula"); ((TextBlock)i.Child).HorizontalAlignment = HorizontalAlignment.Center; TextBlock n = U.T(c.Nome, 21, "Text"), t = U.T(c.Texto, 15, "Mut"); i.HorizontalAlignment = HorizontalAlignment.Left; i.VerticalAlignment = VerticalAlignment.Top; t.LineHeight = 21; t.Margin = new Thickness(0, 8, 0, 0); StackPanel s = U.V(n, t); s.VerticalAlignment = VerticalAlignment.Bottom; Grid g = new Grid { Margin = new Thickness(24, 22, 20, 24) }; g.Children.Add(i); g.Children.Add(s); Vidro v = new Vidro(c.Comeca ? "Cheio" : "Vidro") { Child = g }; cards.Add(v); if (!c.Comeca) { page.Children.Add(v); continue; }
+                n.FontSize = 30; n.FontWeight = FontWeights.SemiBold; foreach (TextBlock x in new[] { n, t, (TextBlock)i.Child }) x.SetResourceReference(TextBlock.ForegroundProperty, x == t ? "Bg" : x == n ? "Bg" : "Text"); t.Opacity = .72; i.SetResourceReference(Border.BackgroundProperty, "Bg"); go = v.Botao(c.Nome, fim); page.Children.Add(go);
             }
-            line = U.T(linha, 17, "Text"); line.TextAlignment = TextAlignment.Center; line.HorizontalAlignment = HorizontalAlignment.Center; line.VerticalAlignment = VerticalAlignment.Top; page.Children.Add(line); go = U.Btn("Começar", fim, "Pill"); go.Height = 56; go.FontSize = 17; go.Padding = new Thickness(38, 0, 38, 0); go.HorizontalAlignment = HorizontalAlignment.Center; go.VerticalAlignment = VerticalAlignment.Top; go.IsDefault = true; go.IsCancel = true; page.Children.Add(go); Children.Add(page); KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Cycle); SizeChanged += delegate { Fit(); }; Loaded += delegate { go.Focus(); };
+            line = U.T(linha, 17, "Text"); line.TextAlignment = TextAlignment.Center; line.HorizontalAlignment = HorizontalAlignment.Center; line.VerticalAlignment = VerticalAlignment.Top; page.Children.Add(line); solto = go == null; if (solto) { go = U.Btn("Começar", fim, "Pill"); go.Height = 56; go.FontSize = 17; go.Padding = new Thickness(38, 0, 38, 0); go.HorizontalAlignment = HorizontalAlignment.Center; go.VerticalAlignment = VerticalAlignment.Top; page.Children.Add(go); } go.IsDefault = true; go.IsCancel = true; Children.Add(page); KeyboardNavigation.SetTabNavigation(this, KeyboardNavigationMode.Cycle); SizeChanged += delegate { Fit(); }; Loaded += delegate { go.Focus(); };
         }
+        /// <summary>Imagens para os cartões que contam algo, uma em cada. O de começar fica liso.</summary>
+        public void Fotos(params ImageSource[] l) { int n = 0; foreach (Vidro v in cards) { if (n == l.Length || go != null && v.Fora == go) continue; v.Foto = l[n++]; Grid g = (Grid)v.Child; StackPanel s = (StackPanel)g.Children[1]; ((TextBlock)s.Children[0]).Foreground = Brushes.White; ((TextBlock)s.Children[1]).Foreground = Dobra.B("#D2D5DC"); Border i = (Border)g.Children[0]; i.Background = Dobra.B("#99000000"); ((TextBlock)i.Child).Foreground = Brushes.White; } }
         public void Fechar() { go.RaiseEvent(new RoutedEventArgs(ButtonBase.ClickEvent)); }
         void Fit()
         {
             double w = ActualWidth, h = ActualHeight; if (w < 60) return; int n = cards.Count; double cw = Math.Min(316, (w - 72 - 16 * (n - 1)) / n), size = big.Cabe(title, w * .15, w - 90), ch = 0; foreach (Vidro v in cards) { v.Child.Measure(new Size(cw, 9999)); Grid g = (Grid)v.Child; ch = Math.Max(ch, g.Children[1].DesiredSize.Height + 22 + 24 + 48 + 26); } alto = ch = Math.Max(alto, Math.Max(ch, Math.Min(280, h * .33)));
-            double up = size * .56, all = up + ch + 30 + 24 + 28 + 56, y = Math.Max(size * .6 + 20, (h - all) * .5 + up), x = (w - cw * n - 16 * (n - 1)) / 2; foreach (Vidro v in cards) { v.Por(x, y, cw, ch); x += cw + 16; } line.Margin = new Thickness(36, y + ch + 30, 36, 0); go.Margin = new Thickness(0, y + ch + 30 + 24 + 28, 0, 0); big.Por(title, size, w / 2, y + size * .13, w, cards.ToArray());
+            double up = size * .56, all = up + ch + 30 + 24 + (solto ? 28 + 56 : 0), y = Math.Max(size * .6 + 20, (h - all) * .5 + up), x = (w - cw * n - 16 * (n - 1)) / 2; foreach (Vidro v in cards) { v.Por(x, y, cw, ch); x += cw + 16; } line.Margin = new Thickness(36, y + ch + 30, 36, 0); if (solto) go.Margin = new Thickness(0, y + ch + 30 + 24 + 28, 0, 0); big.Por(title, size, w / 2, y + size * .13, w, cards.ToArray());
         }
     }
 }

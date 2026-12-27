@@ -12,6 +12,7 @@ namespace Klipa
 {
     /// <summary>Sure é falso quando a única pista é estar em foco e em tela cheia.</summary>
     public sealed class Game { public int Pid; public IntPtr Wnd, Monitor; public string Exe = "", Name = ""; public bool Sure; }
+    public sealed class Vista { public IntPtr Wnd; public int Pid; public string Exe = "", Title = ""; }
     public sealed class OpenApp { public string Exe = "", Title = ""; }
 
     public static class Games
@@ -36,9 +37,10 @@ namespace Klipa
 
         static readonly HashSet<string> never = Set(@"explorer applicationframehost searchhost searchapp startmenuexperiencehost shellexperiencehost textinputhost lockapp logonui dwm taskmgr systemsettings consent screenclippinghost snippingtool notepad mspaint calculatorapp mmc regedit cmd powershell pwsh conhost openconsole windowsterminal mstsc msrdc wmplayer video.ui microsoft.media.player photos microsoft.photos gamebar gamebarftserver xboxpcapp xboxapp gamingservices
 chrome msedge msedgewebview2 firefox opera opera_gx brave vivaldi arc iexplore chromium librewolf waterfox tor thorium zen
-steam steamwebhelper epicgameslauncher epicwebhelper riotclientservices riotclientux riotclientuxrender leagueclient leagueclientux leagueclientuxrender battle.net origin eadesktop ealauncher upc ubisoftconnect uplaywebcore galaxyclient amazongames itch playnite.desktopapp playnite.fullscreenapp heroic hydra minecraftlauncher curseforge modrinth multitheftautolauncher
+riotclient riotclientelectron riotclientcrashhandler vanguardtray vgtray epicgameslauncherhelper battlenet battle.nethelper rockstarlauncher socialclubhelper minecraft.windowslauncher ubisoftconnectwebcore ubisoftgamelauncher galaxyclienthelper gogalaxy wargamingcenter wgc hoyoplay hyp robloxstudiobeta robloxstudiolauncherbeta bethesdanetlauncher amazongamesui parsecui steam steamwebhelper epicgameslauncher epicwebhelper riotclientservices riotclientux riotclientuxrender leagueclient leagueclientux leagueclientuxrender battle.net origin eadesktop ealauncher upc ubisoftconnect uplaywebcore galaxyclient amazongames itch playnite.desktopapp playnite.fullscreenapp heroic hydra minecraftlauncher curseforge modrinth multitheftautolauncher
 discord discordptb discordcanary slack teams ms-teams zoom telegram whatsapp whatsapp.root skype signal guilded ts3client_win64 teamspeak
 spotify vlc mpc-hc mpc-hc64 mpc-be64 potplayermini64 potplayer kmplayer mpv smplayer itunes applemusic netflix primevideo disneyplus stremio plex kodi jellyfinmediaplayer tidal deezer popcorn-time
+vtube vseeface vroidstudio vnyan warudo animaze facerig 3tene voicemod blitz porofessor faceit faceitclient 3dmark cinebench heaven superposition furmark occt cheatengine-x86_64
 obs64 obs32 streamlabs medal medalencoder overwolf outplayed xsplit.core action bandicam fraps nvcontainer nvidia.app nvidiaoverlay nvidiashare radeonsoftware amdrsserv lightshot greenshot sharex flameshot picpick gyazo gyazowin screenpresso snagit32 snagiteditor monosnap powertoys powertoys.screenruler powertoys.colorpickerui rainmeter wallpaper32 wallpaper64 livelywpf translucenttb soundpad msiafterburner rtss hwinfo64
 powerpnt winword excel onenote outlook olk acrobat acrord32 foxitpdfreader sumatrapdf calibre ebook-viewer kindle notion obsidian evernote figma canva
 code cursor devenv rider64 idea64 pycharm64 webstorm64 clion64 studio64 sublime_text notepad++ unity unityhub ue4editor unrealeditor godot blender maya 3dsmax cinema4d zbrush substance3dpainter photoshop illustrator indesign lightroom afterfx premiere adobeexpress resolve capcut vegas filmora coreldrw krita gimp gimp-2.10 inkscape paintdotnet clipstudiopaint aseprite fl64 fl ableton cubase reaper audacity
@@ -48,6 +50,15 @@ claude chatgpt vmware vmplayer virtualboxvm virtualbox parsecd parsec anydesk te
         static readonly string[] homes = { "\\steamapps\\common\\", "\\epic games\\", "\\riot games\\", "\\xboxgames\\", "\\gog galaxy\\games\\", "\\gog games\\", "\\ubisoft game launcher\\games\\", "\\ea games\\", "\\origin games\\", "\\roblox\\versions\\", "\\battlestate games\\", "\\rockstar games\\", "\\fivem.app\\", "\\tibia\\packages\\", "\\level infinite\\", "\\hoyoplay\\games\\", "\\garena\\games\\" };
         // arquivos e pastas que só um jogo costuma ter ao lado do programa
         static readonly string[] clues = { "UnityPlayer.dll", "GameAssembly.dll", "steam_api64.dll", "steam_api.dll", "EOSSDK-Win64-Shipping.dll", "MicrosoftGame.config", "data.win", "gameinfo.txt", "bink2w64.dll", "binkw32.dll", "binkw64.dll", "fmod64.dll", "fmodex64.dll", "fmodex.dll", "love.dll", "RGSS301.dll", "RGSS300.dll", "www\\js\\rpg_core.js", "js\\rmmz_core.js" }, rooms = { "EasyAntiCheat", "BattlEye", "renpy" };
+        // pastas que são só do lançador, mesmo quando moram ao lado dos jogos
+        static readonly string[] fronts = { "\\riot client\\", "\\riotclient", "\\launcher\\", "\\battle.net\\", "\\epic games\\launcher\\", "\\ubisoft connect\\", "\\ea desktop\\", "\\rockstar games\\social club\\" };
+        /// <summary>O nome é de um lançador, e não de um jogo?</summary>
+        public static bool Lancador(string n) { string k = n.Replace(" ", ""); return never.Contains(k) || k.IndexOf("launcher", StringComparison.OrdinalIgnoreCase) >= 0 || k.StartsWith("RiotClient", StringComparison.OrdinalIgnoreCase); }
+        static bool Porta(string exe)
+        {
+            string low = exe.ToLowerInvariant(); if (Lancador(Bare(exe)) || fronts.Any(low.Contains)) return true; if (!File.Exists(exe)) return false; try { FileVersionInfo f = FileVersionInfo.GetVersionInfo(exe); foreach (string s in new[] { f.ProductName, f.FileDescription }) if (!string.IsNullOrWhiteSpace(s) && Lancador(s)) return true; } catch (Exception) { }
+            return !low.Contains("\\steamapps\\") && Web(exe) && !Engine(exe); // janela feita com navegador, fora da Steam, é loja ou lançador
+        }
         static HashSet<string> Set(string s) { return new HashSet<string>(s.Split(new[] { ' ', '\r', '\n' }, StringSplitOptions.RemoveEmptyEntries), StringComparer.OrdinalIgnoreCase); }
 
         // ---------------- a janela ----------------
@@ -76,7 +87,7 @@ claude chatgpt vmware vmplayer virtualboxvm virtualbox parsecd parsec anydesk te
         /// <summary>Os programas do próprio Klipa, com o instalador e o removedor.</summary>
         public static bool Ours(string n) { return n.StartsWith("Klipa", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Instalar Klipa", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Remover Klipa", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Clipa ", StringComparison.OrdinalIgnoreCase) || n.StartsWith("motor-teste", StringComparison.OrdinalIgnoreCase); }
         /// <summary>Não está em nenhuma lista do que nunca é jogo.</summary>
-        public static bool Plain(string exe) { string n = Bare(exe); return !never.Contains(n) && !Ours(n) && !parts.Any(p => n.IndexOf(p, StringComparison.OrdinalIgnoreCase) >= 0); }
+        public static bool Plain(string exe) { string n = Bare(exe); return !never.Contains(n) && !never.Contains(n.Replace(" ", "")) && !Ours(n) && !parts.Any(p => n.IndexOf(p, StringComparison.OrdinalIgnoreCase) >= 0); }
 
         static readonly Dictionary<string, int> cache = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase); static DateTime cacheAt;
         /// <summary>2: é jogo. 1: não se sabe, a janela decide. 0: não é. Olha o disco uma vez por programa e guarda a resposta.</summary>
@@ -86,7 +97,7 @@ claude chatgpt vmware vmplayer virtualboxvm virtualbox parsecd parsec anydesk te
         }
         static int Look(string exe)
         {
-            string n = Bare(exe), low = exe.ToLowerInvariant(); if (never.Contains(n) || Ours(n)) return 0; if (n.Equals("javaw", StringComparison.OrdinalIgnoreCase) || n.Equals("java", StringComparison.OrdinalIgnoreCase)) return 1; if (Acervo.Famosos.ContainsKey(n) || n.StartsWith("FiveM", StringComparison.OrdinalIgnoreCase)) return 2; if (!Plain(exe)) return 0; if (!Path.IsPathRooted(exe)) return 1;
+            string n = Bare(exe), low = exe.ToLowerInvariant(); if (never.Contains(n) || Ours(n)) return 0; if (n.Equals("javaw", StringComparison.OrdinalIgnoreCase) || n.Equals("java", StringComparison.OrdinalIgnoreCase)) return 1; if (Acervo.Famosos.ContainsKey(n) || n.StartsWith("FiveM", StringComparison.OrdinalIgnoreCase)) return 2; if (!Plain(exe) || Lancador(n)) return 0; if (!Path.IsPathRooted(exe)) return 1; if (Porta(exe)) return 0;
             if (low.StartsWith(Environment.GetFolderPath(Environment.SpecialFolder.Windows).ToLowerInvariant() + "\\")) return 0; Owned o = Acervo.Find(exe); if (o != null) return o.Tool ? 0 : 2; if (homes.Any(low.Contains)) return 2; return Engine(exe) ? 2 : Web(exe) ? 0 : 1;
         }
         /// <summary>Marcas dos motores de jogo mais usados: Unity, Unreal, Godot, GameMaker, RPG Maker, Source e Ren'Py.</summary>
@@ -104,7 +115,7 @@ claude chatgpt vmware vmplayer virtualboxvm virtualbox parsecd parsec anydesk te
         static Game See(IntPtr h, Settings s, bool front)
         {
             int pid = Owner(h); if (pid == 0 || pid == Me) return null; string exe = PathOf(pid); if (exe == "") return null; int v = Judge(exe, s); bool craft = v == 1 && Minecraft(exe, h); if (v == 0) return null; bool sure = craft || v == 2 && (Big(h) || Acervo.Famosos.ContainsKey(Bare(exe)));
-            if (!sure) { if (v == 2 || !front || !s.FullGames) return null; int q; if (!Full(Native.GetWindowLong(h, -16), Native.GetWindowLong(h, -20), ClassOf(h), Covers(h, Native.MonitorFromWindow(h, 2)), SHQueryUserNotificationState(out q) == 0 && q == 3)) return null; }
+            if (!sure) { if (v == 2 || !front || !s.Unknown) return null; int q; if (!Full(Native.GetWindowLong(h, -16), Native.GetWindowLong(h, -20), ClassOf(h), Covers(h, Native.MonitorFromWindow(h, 2)), SHQueryUserNotificationState(out q) == 0 && q == 3)) return null; }
             return new Game { Pid = pid, Wnd = h, Exe = exe, Name = craft ? "Minecraft" : NameOf(exe, h), Monitor = Native.MonitorFromWindow(h, 2), Sure = sure };
         }
         static readonly int Me = Process.GetCurrentProcess().Id;
@@ -121,6 +132,12 @@ claude chatgpt vmware vmplayer virtualboxvm virtualbox parsecd parsec anydesk te
         public static List<OpenApp> Running()
         {
             List<OpenApp> l = new List<OpenApp>(); Windows(h => { if (!Shown(h)) return true; int p = Owner(h); if (p == 0 || p == Me) return true; string t = TitleOf(h), exe = PathOf(p); string n = exe == "" ? "" : Bare(exe); if (t == "" || n == "" || Ours(n) || n.Equals("explorer", StringComparison.OrdinalIgnoreCase) || n.Equals("applicationframehost", StringComparison.OrdinalIgnoreCase) || n.Equals("textinputhost", StringComparison.OrdinalIgnoreCase) || n.Equals("systemsettings", StringComparison.OrdinalIgnoreCase) || l.Any(x => x.Exe.Equals(exe, StringComparison.OrdinalIgnoreCase))) return true; l.Add(new OpenApp { Exe = exe, Title = t }); return true; }); return l;
+        }
+
+        /// <summary>As janelas que dá para gravar sozinhas, a da frente primeiro.</summary>
+        public static List<Vista> Janelas()
+        {
+            List<Vista> l = new List<Vista>(); Windows(h => { RECT r; if (!Shown(h) || IsIconic(h) || !GetWindowRect(h, out r) || r.R - r.L < 200 || r.B - r.T < 120) return true; int p = Owner(h); if (p == 0 || p == Me) return true; string t = TitleOf(h), exe = PathOf(p), n = exe == "" ? "" : Bare(exe); if (t == "" || n == "" || Ours(n) || ClassOf(h) == "Progman" || Set("applicationframehost textinputhost shellexperiencehost searchhost startmenuexperiencehost lockapp").Contains(n)) return true; l.Add(new Vista { Wnd = h, Pid = p, Exe = exe, Title = t }); return true; }); return l;
         }
 
         // ---------------- o nome ----------------

@@ -219,10 +219,19 @@ namespace Klipa
             if (later == null || later.W != t.W || later.H != t.H) { if (later != null) later.Dispose(); TexDesc d = new TexDesc(); d.W = (uint)t.W; d.H = (uint)t.H; d.Mips = 1; d.Array = 1; d.Format = t.Format; d.Samples = 1; d.Usage = 3; d.Cpu = 0x20000; IntPtr p; Com.Check(Com.Call(Device, 5, &d, null, &p), "Staging"); later = new Tex(); later.Ptr = p; later.W = t.W; later.H = t.H; later.Format = t.Format; }
             Com.Call(Ctx, 47, (void*)later.Ptr, (void*)t.Ptr);
         }
-        public byte[] TryBack(Tex t)
+        public byte[] TryBack(Tex t) { return TryBack(t, later); }
+        byte[] TryBack(Tex t, Tex from)
         {
-            long* m = stackalloc long[2]; if (Com.Call(Ctx, 14, (void*)later.Ptr, null, Com.N(1), Com.N(0x100000), m) < 0) return null; byte* s = (byte*)m[0]; int pitch = *(int*)(m + 1), row = t.W * 4; byte[] r = new byte[row * t.H]; fixed (byte* o = r) for (int y = 0; y < t.H; y++) Buffer.MemoryCopy(s + (long)y * pitch, o + (long)y * row, row, row); Com.Call(Ctx, 15, (void*)later.Ptr, null); return r;
+            long* m = stackalloc long[2]; if (Com.Call(Ctx, 14, (void*)from.Ptr, null, Com.N(1), Com.N(0x100000), m) < 0) return null; byte* s = (byte*)m[0]; int pitch = *(int*)(m + 1), row = t.W * 4; byte[] r = new byte[row * t.H]; fixed (byte* o = r) for (int y = 0; y < t.H; y++) Buffer.MemoryCopy(s + (long)y * pitch, o + (long)y * row, row, row); Com.Call(Ctx, 15, (void*)from.Ptr, null); return r;
         }
+
+        Tex peek; /// <summary>O mesmo, só com um pedaço da textura, e numa cópia separada.</summary>
+        public void AskBox(Tex t, int x, int y, int w, int h)
+        {
+            if (peek == null || peek.W != w || peek.H != h) { if (peek != null) peek.Dispose(); peek = null; TexDesc d = new TexDesc(); d.W = (uint)w; d.H = (uint)h; d.Mips = 1; d.Array = 1; d.Format = t.Format; d.Samples = 1; d.Usage = 3; d.Cpu = 0x20000; IntPtr p; Com.Check(Com.Call(Device, 5, &d, null, &p), "Staging"); peek = new Tex { Ptr = p, W = w, H = h, Format = t.Format }; }
+            uint* box = stackalloc uint[6]; box[0] = (uint)x; box[1] = (uint)y; box[2] = 0; box[3] = (uint)(x + w); box[4] = (uint)(y + h); box[5] = 1; Com.Call(Ctx, 46, (void*)peek.Ptr, null, null, null, null, (void*)t.Ptr, null, box);
+        }
+        public byte[] TryBox() { return TryBack(peek, peek); }
 
         // ---- desenho ----
         public void Target(Tex t)

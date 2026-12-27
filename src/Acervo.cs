@@ -12,7 +12,7 @@ using Microsoft.Win32;
 namespace Klipa
 {
     /// <summary>Um título instalado. Dir termina em barra; quando não se sabe a pasta, vale o Exe. Tool é programa vendido em loja de jogos, como o Blender.</summary>
-    public sealed class Owned { public string Name = "", Dir = "", Exe = "", Store = "", Pic = ""; public bool Tool; public string Key { get { return Dir != "" ? Dir : Exe; } } }
+    public sealed class Owned { public string Name = "", Dir = "", Exe = "", Store = "", Pic = "", /* a arte larga da loja */ Hero = ""; public bool Tool; public string Key { get { return Dir != "" ? Dir : Exe; } } }
 
     public static class Acervo
     {
@@ -69,13 +69,13 @@ HD-Player=BlueStacks|dnplayer=LDPlayer|MEmu=MEmu|Nox=NoxPlayer|AndroidEmulatorEn
         {
             string root; using (RegistryKey k = Registry.CurrentUser.OpenSubKey(@"Software\Valve\Steam")) root = Slash(Str(k, "SteamPath")); if (root == "" || !Directory.Exists(root)) return; List<string> libs = new List<string> { root }; string vdf = root + "steamapps\\libraryfolders.vdf";
             if (File.Exists(vdf)) foreach (Match m in Regex.Matches(File.ReadAllText(vdf), "\"path\"\\s+\"([^\"]+)\"")) libs.Add(Slash(m.Groups[1].Value)); foreach (string lib in libs.Distinct(StringComparer.OrdinalIgnoreCase)) if (Directory.Exists(lib + "steamapps")) foreach (string f in Directory.GetFiles(lib + "steamapps", "appmanifest_*.acf"))
-                { string t = File.ReadAllText(f), id = Val(t, "appid"); Add(l, "Steam", Val(t, "name"), lib + "steamapps\\common\\" + Val(t, "installdir"), "", Capa(root + "appcache\\librarycache\\", id), tools.Contains(id)); }
+                { string t = File.ReadAllText(f), id = Val(t, "appid"); Add(l, "Steam", Val(t, "name"), lib + "steamapps\\common\\" + Val(t, "installdir"), "", Capa(root + "appcache\\librarycache\\", id, "library_600x900.jpg", "library_capsule.jpg"), tools.Contains(id)); if (l.Count > 0) l[l.Count - 1].Hero = Capa(root + "appcache\\librarycache\\", id, "library_hero.jpg"); }
         }
         static string Val(string t, string k) { return Regex.Match(t, "\"" + k + "\"\\s+\"([^\"]*)\"").Groups[1].Value; }
         /// <summary>A capa em pé que a própria Steam já guardou no disco.</summary>
-        static string Capa(string cache, string id)
+        static string Capa(string cache, string id, params string[] names)
         {
-            string d = cache + id; if (File.Exists(d + "_library_600x900.jpg")) return d + "_library_600x900.jpg"; if (!Directory.Exists(d)) return ""; foreach (string n in new[] { "library_600x900.jpg", "library_capsule.jpg" }) { string f = Directory.EnumerateFiles(d, n, SearchOption.AllDirectories).FirstOrDefault(); if (f != null) return f; } return "";
+            string d = cache + id; if (File.Exists(d + "_" + names[0])) return d + "_" + names[0]; if (!Directory.Exists(d)) return ""; foreach (string n in names) { string f = Directory.EnumerateFiles(d, n, SearchOption.AllDirectories).FirstOrDefault(); if (f != null) return f; } return "";
         }
         static void Epic(List<Owned> l)
         {

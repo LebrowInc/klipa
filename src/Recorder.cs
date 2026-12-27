@@ -15,7 +15,7 @@ namespace Klipa
     /// <summary>Copia a imagem do monitor pela Desktop Duplication, com o ponteiro do mouse.</summary>
     public sealed unsafe class ScreenGrabber : IDisposable
     {
-        public Gpu Gpu; public int W, H; public Tex Desk; IntPtr output, dup; readonly bool cursor; Tex ptr; int px, py; bool pvis, inverted; long retry; public int Rot;
+        public Gpu Gpu; public int W, H; public Tex Desk; IntPtr output, dup; readonly bool cursor; Tex ptr; int px, py; bool pvis, inverted; long retry; public int Rot; WindowGrab win;
         static IntPtr Factory() { Guid g = new Guid("770aae78-f26f-4dba-a829-253c83d1b387"); IntPtr f; Com.Check(Native.CreateDXGIFactory1(ref g, out f), "DXGI"); return f; }
         public static List<MonitorItem> Monitors()
         {
@@ -34,17 +34,24 @@ namespace Klipa
             adapter = outp = 0; bool ok = false; IntPtr f = Factory(); for (int a = 0; !ok; a++) { IntPtr ad; if (Com.Call(f, 12, Com.N(a), &ad) < 0) break; for (int o = 0; !ok; o++) { IntPtr ou; if (Com.Call(ad, 7, Com.N(o), &ou) < 0) break; byte* d = stackalloc byte[128]; Com.Call(ou, 7, d); if (*(IntPtr*)(d + 88) == monitor) { adapter = a; outp = o; ok = true; } Com.Release(ref ou); } Com.Release(ref ad); } Com.Release(ref f); return ok;
         }
         /// <summary>Quando ligado, grava tela escura no lugar da imagem.</summary>
-        public bool Blank;
-        public ScreenGrabber(int adapter, int outp, bool showCursor)
+        public bool Blank; /// <summary>Canto do desenho do ponteiro, nesta tela. Nulo até o Windows contar onde ele está.</summary>
+        public POINT? Mouse;
+        /// <param name="stop">desistir de esperar pela tela</param><param name="window">só esta janela, em vez da tela toda</param>
+        public ScreenGrabber(int adapter, int outp, bool showCursor, Func<bool> stop = null, IntPtr window = default(IntPtr))
         {
             cursor = showCursor; IntPtr f = Factory(), ad = IntPtr.Zero, o = IntPtr.Zero;
             try
             {
                 Com.Check(Com.Call(f, 12, Com.N(adapter), &ad), "Placa"); if (Com.Call(ad, 7, Com.N(outp), &o) < 0) Com.Check(Com.Call(ad, 7, Com.N(0), &o), "Monitor"); output = Com.Query(o, "00cddea8-939b-4b83-a340-a685226666cc"); if (output == IntPtr.Zero) throw new Exception("Este Windows não permite capturar a tela.");
-                Gpu = new Gpu(ad, true); if (!Gpu.Hardware) throw new Exception("A gravação de tela precisa de uma placa de vídeo ativa."); Open();
+                Gpu = new Gpu(ad, true); if (!Gpu.Hardware) throw new Exception("A gravação de tela precisa de uma placa de vídeo ativa."); if (window != IntPtr.Zero) { win = new WindowGrab(window, Gpu, showCursor); W = win.W; H = win.H; return; }
+                // o Windows só deixa uma captura por tela, e recusa enquanto o jogo troca de resolução: a anterior pode estar terminando de fechar
+                for (int n = 0; ; n++) try { Open(); break; } catch (HResultException e) { if (n >= 100 || stop != null && stop() || Array.IndexOf(busy, (uint)e.Code) < 0) throw; Thread.Sleep(100); }
             }
             finally { Com.Release(ref o); Com.Release(ref ad); Com.Release(ref f); }
         }
+        static readonly uint[] busy = { 0x80070057, 0x80070005, 0x887A0022, 0x887A0026, 0x887A0004 };
+        /// <summary>Devolve a tela ao Windows na hora, para a próxima gravação poder começar.</summary>
+        public void Free() { Com.Release(ref dup); if (win != null) win.Dispose(); win = null; retry = long.MaxValue; }
         void Open()
         {
             IntPtr d; Com.Check(Com.Call(output, 22, (void*)Gpu.Device, &d), "Captura da tela"); dup = d; int* q = stackalloc int[9]; Com.Call(dup, 7, q); Rot = Math.Max(0, q[7] - 1);
@@ -53,11 +60,11 @@ namespace Klipa
         /// <summary>Atualiza Desk com o que mudou. Não espera.</summary>
         public void Grab()
         {
-            if (dup == IntPtr.Zero) { if (Environment.TickCount - retry < 250) return; retry = Environment.TickCount; try { Open(); } catch (HResultException) { return; } }
+            if (win != null) { win.Grab(Gpu, ref Desk); return; } if (dup == IntPtr.Zero) { if (Environment.TickCount - retry < 250) return; retry = Environment.TickCount; try { Open(); } catch (HResultException) { return; } }
             byte* fi = stackalloc byte[48]; IntPtr res; int hr = Com.Call(dup, 8, Com.N(0), fi, &res);
             if (hr == unchecked((int)0x887A0027)) return; // nada mudou
             if (hr < 0) { Com.Release(ref dup); retry = Environment.TickCount; return; }
-            long mouse = *(long*)(fi + 8), present = *(long*)fi; if (mouse != 0) { px = *(int*)(fi + 24); py = *(int*)(fi + 28); pvis = *(int*)(fi + 32) != 0; int ss = *(int*)(fi + 44); if (ss > 0 && cursor) Shape(ss); }
+            long mouse = *(long*)(fi + 8), present = *(long*)fi; if (mouse != 0) { px = *(int*)(fi + 28); py = *(int*)(fi + 32); pvis = *(int*)(fi + 36) != 0; if (pvis) Mouse = new POINT { X = px, Y = py }; int ss = *(int*)(fi + 44); if (ss > 0 && cursor) Shape(ss); }
             if (present != 0 || Desk == null)
             {
                 IntPtr t = Com.Query(res, "6f15aaf2-d208-4e89-9ab4-489535d34f9c"); TexDesc d = Gpu.Describe(t); if (d.Format == Gpu.BGRA) { Gpu.Ensure(ref Desk, (int)d.W, (int)d.H, Gpu.BGRA, false); Gpu.CopyFrom(t, 0, Desk); } Com.Release(ref t);
@@ -84,7 +91,7 @@ namespace Klipa
             if (Rot != 0) { c[12] = Rot; c[13] = 0; c[14] = 1; c[30] = Desk.W; c[31] = Desk.H; c[51] = (float)dw / dh; c[56] = dst.W; c[57] = dst.H; Gpu.Draw("Main", c, Desk, null, Blend.None); } else Gpu.Draw("Copy", c, Desk, null, Blend.None);
             if (!cursor || !pvis || ptr == null) return; double pw = ptr.W / (double)dw * w, ph = ptr.H / (double)dh * h; Array.Clear(c, 0, c.Length); c[0] = (float)(2 * pw); c[3] = (float)(-2 * ph); c[4] = (float)(-w + 2 * w * (px + ptr.W * 0.5) / dw); c[5] = (float)(h - 2 * h * (py + ptr.H * 0.5) / dh); c[10] = c[11] = 1; c[12] = 1; c[13] = 1; Gpu.Draw("Copy", c, ptr, null, Blend.Normal);
         }
-        public void Dispose() { Com.Release(ref dup); Com.Release(ref output); if (Desk != null) Desk.Dispose(); if (ptr != null) ptr.Dispose(); if (Gpu != null) Gpu.Dispose(); }
+        public void Dispose() { Free(); Com.Release(ref output); if (Desk != null) Desk.Dispose(); if (ptr != null) ptr.Dispose(); if (Gpu != null) Gpu.Dispose(); }
     }
 
     /// <summary>Compressão de som sem perda, na mesma ideia do FLAC: prevê cada amostra pelas anteriores e guarda só o erro, em poucos bits.</summary>
@@ -131,7 +138,7 @@ namespace Klipa
     /// <summary>Som contínuo em pedaços de 10 s, endereçado pelo relógio da gravação.</summary>
     sealed class PcmStore : IDisposable
     {
-        const int Chunk = 48000 * 10; readonly string dir, tag; readonly object gate = new object(); FileStream cur; long curId = -1, next = -1, openId = -1; byte[] b = new byte[0], open;
+        const int Chunk = 48000 * 10; readonly string dir, tag; readonly object gate = new object(); FileStream cur; bool closed; long curId = -1, next = -1, openId = -1; byte[] b = new byte[0], open;
         public PcmStore(string d, string t) { dir = d; tag = t; } string Name(long i) { return Path.Combine(dir, tag + i + ".pcm"); } string Tight(long i) { return Path.Combine(dir, tag + i + ".som"); }
         /// <summary>O pedaço de duas voltas atrás não muda mais: fica comprimido, sem perder nada do som.</summary>
         void Squeeze(long i)
@@ -157,7 +164,7 @@ namespace Klipa
         {
             lock (gate)
             {
-                long at = (long)(time * 48000); if (next < 0 || Math.Abs(at - next) > 1920) next = at; if (next < 0) return; if (b.Length < n * 4) b = new byte[n * 4]; WavWriter.ToPcm(s, 0, b, n); int off = 0;
+                if (closed) return; long at = (long)(time * 48000); if (next < 0 || Math.Abs(at - next) > 1920) next = at; if (next < 0) return; if (b.Length < n * 4) b = new byte[n * 4]; WavWriter.ToPcm(s, 0, b, n); int off = 0;
                 while (off < n) { long id = next / Chunk; if (id != curId) { if (cur != null) cur.Dispose(); cur = new FileStream(Name(id), FileMode.OpenOrCreate, FileAccess.Write, FileShare.ReadWrite); curId = id; if (id >= 2) Squeeze(id - 2); } int p = (int)(next % Chunk), k = Math.Min(n - off, Chunk - p); cur.Position = p * 4L; cur.Write(b, off * 4, k * 4); next += k; off += k; }
             }
         }
@@ -172,14 +179,14 @@ namespace Klipa
             }
         }
         public void Prune(double before) { long id = (long)(before * 48000) / Chunk; lock (gate) foreach (string f in Directory.GetFiles(dir, tag + "*").Where(x => x.EndsWith(".pcm") || x.EndsWith(".som"))) { long i; if (long.TryParse(Path.GetFileNameWithoutExtension(f).Substring(tag.Length), out i) && i < id && i != curId) try { File.Delete(f); } catch (IOException) { } } }
-        public void Dispose() { lock (gate) { if (cur != null) cur.Dispose(); cur = null; curId = -1; } }
+        public void Dispose() { lock (gate) { closed = true; if (cur != null) cur.Dispose(); cur = null; curId = -1; } }
     }
 
     public sealed class RecordOptions
     {
-        public IntPtr Monitor; /* se vier, vale no lugar de Adapter e Output */ public bool Frames; public int Adapter, Output, Height, Fps = 60, Quality = 1; public bool Cursor = true, System_ = true, Mic; public string MicId; public double SysGain = 1, MicGain = 1.3; /* com o som do PC e o microfone ligados, o clipe leva também cada um na sua faixa */ public bool Split; public double Minutes = 5; public string Buffer, Folder; public bool Hevc; /* nome do jogo: a fita guarda a partida inteira, até este tanto de GB */ public string Match; public double MatchLimit = 20; /* o programa do jogo: com ele, o som dos outros vai numa faixa própria, ou fica de fora */ public int Pid; public bool Others = true;
-        public string SysId; static int hevc; /// <summary>A placa grava HEVC e o Windows abre? Se faltar um dos dois, fica no H.264.</summary>
-        public static bool CanHevc { get { if (hevc == 0) hevc = MF.HardwareEncoder(G.HEVC) != null && MF.Opens(G.HEVC) ? 1 : 2; return hevc == 1; } }
+        public IntPtr Window; /* só esta janela */ public string Nome = "Tela"; public IntPtr Monitor; /* se vier, vale no lugar de Adapter e Output */ public bool Frames; public int Adapter, Output, Height, Fps = 60, Quality = 1; public bool Cursor = true, System_ = true, Mic; public string MicId; public double SysGain = 1, MicGain = 1.3; /* com o som do PC e o microfone ligados, o clipe leva também cada um na sua faixa */ public bool Split; public double Minutes = 5; public string Buffer, Folder; public bool Hevc; /* nome do jogo: a fita guarda a partida inteira, até este tanto de GB */ public string Match; public double MatchLimit = 20; /* o programa do jogo: com ele, o som dos outros vai numa faixa própria, ou fica de fora */ public int Pid; public bool Others = true;
+        public string SysId; /* o driver já caiu gravando em HEVC neste computador */ public static bool SemHevc; static int hevc; /// <summary>A placa grava HEVC e o Windows abre? Se faltar um dos dois, fica no H.264.</summary>
+        public static bool CanHevc { get { if (SemHevc) return false; if (hevc == 0) hevc = MF.HardwareEncoder(G.HEVC) != null && MF.Opens(G.HEVC) ? 1 : 2; return hevc == 1; } }
         /// <summary>Bits por segundo no movimento. Medido com CS2: HEVC a 80% empata com o H.264 em qualidade.</summary>
         public static int Rate(int w, int h, int fps, int q, bool hevc) { double bpp = new[] { 0.05, 0.085, 0.14 }[Math.Max(0, Math.Min(2, q))]; return (int)(Math.Max(3e6, Math.Min(90e6, w * (double)h * Math.Pow(fps / 30.0, 0.8) * 30 * bpp)) * (hevc ? .8 : 1)); }
     }
@@ -210,12 +217,20 @@ namespace Klipa
         /// <summary>Guarda o instante de agora. Dois apertos seguidos valem um. Devolve quantos já são.</summary>
         public int Mark() { double t = Now; lock (marks) { if (Running && end < 0 && (marks.Count == 0 || t - marks[marks.Count - 1] > 1.5)) { marks.Add(t); Note("marca", t); } return marks.Count; } }
 
+        /// <summary>Marca um instante que já passou, há tantos segundos. Perto de outra marca, não repete.</summary>
+        public bool MarkAgo(double ago) { double t = Now - ago; lock (marks) { if (!Running || end >= 0 || t < 0 || marks.Any(x => Math.Abs(x - t) < 6)) return false; marks.Add(t); marks.Sort(); Note("marca", t); return true; } }
+
         // ---------------- a partida inteira ----------------
         const string Ficha = "partida.txt"; readonly object noting = new object(); double matchEnd = -1; public DateTime Started; static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
         /// <summary>O jogo desta partida; null quando a fita guarda só os últimos minutos.</summary>
-        public string Match { get { return o.Match; } } public double MatchFor { get { if (o.Match == null) return 0; lock (segs) return segs.Count == 0 ? 0 : Math.Max(0, (matchEnd >= 0 ? matchEnd : Now) - segs[0].Start); } } public bool Closed { get { return th == null || !th.IsAlive; } }
+        public string Match { get { return o.Match; } } public double MatchFor { get { if (o.Match == null) return 0; lock (segs) return segs.Count == 0 ? 0 : Math.Max(0, (matchEnd >= 0 ? matchEnd : Now) - Math.Max(direct, segs[0].Start)); } } public bool Closed { get { return th == null || !th.IsAlive; } }
         /// <summary>A ficha é escrita pedaço a pedaço, para a partida sobreviver a um desligamento no meio.</summary>
-        void Note(string s) { if (o.Match == null) return; try { lock (noting) File.AppendAllText(Path.Combine(dir, Ficha), s + "\n", System.Text.Encoding.UTF8); } catch (IOException e) { Log.Write("ficha da partida", e); } }
+        void Note(string s) { if (o.Match == null && !guarda) return; try { lock (noting) File.AppendAllText(Path.Combine(dir, Ficha), s + "\n", System.Text.Encoding.UTF8); } catch (IOException e) { Log.Write("ficha da partida", e); } }
+        volatile bool guarda; double direct = -1; /// <summary>Estes pedaços são de uma gravação direta que não chegou a ser salva.</summary>
+        public bool Direta { get { return direct >= 0; } } /// <summary>Tem algo aqui que ainda precisa virar um vídeo.</summary>
+        public bool Fica { get { return o.Match != null || guarda; } }
+        /// <summary>A gravação direta começou: daqui em diante ela também fica anotada no disco, como as partidas.</summary>
+        public void Start() { ManualFrom = Now; if (o.Match != null) return; guarda = true; Started = DateTime.Now; Note("jogo|" + o.Nome.Replace('|', ' ')); Note("inicio", Started.AddSeconds(-ManualFrom).Ticks); Note("som", o.Split ? 1 : 0, o.SysGain, o.MicGain); Note("direto", ManualFrom); List<Seg> l; lock (segs) l = segs.Where(s => s.End > 0 && s.Ready.WaitOne(0)).ToList(); foreach (Seg s in l) Note(s); }
         void Note(string k, params double[] v) { Note(k + "|" + string.Join("|", v.Select(x => x.ToString("R", Inv)))); }
         void Note(Seg s) { try { s.Size = new FileInfo(s.File).Length; } catch (IOException) { return; } if (!s.Bad) Note("v|" + Path.GetFileName(s.File), s.Start, s.End, o.Hevc ? 1 : 0); }
         /// <summary>O jogo fechou: daqui em diante a fita não é mais a partida.</summary>
@@ -228,7 +243,7 @@ namespace Klipa
         {
             dir = d; o = new RecordOptions { Match = "Jogo" }; opened = true; Started = Directory.GetCreationTime(d); Func<string, double> n = x => double.Parse(x, System.Globalization.NumberStyles.Float, Inv);
             foreach (string l in File.ReadAllLines(Path.Combine(d, Ficha), System.Text.Encoding.UTF8)) try // a última linha pode ter ficado pela metade
-                { string[] p = l.Split('|'); if (p[0] == "jogo" && p[1].Trim() != "") o.Match = p[1]; else if (p[0] == "inicio") Started = new DateTime((long)n(p[1])); else if (p[0] == "som") { o.Split = p[1] == "1"; o.SysGain = n(p[2]); o.MicGain = n(p[3]); } else if (p[0] == "fim") matchEnd = n(p[1]); else if (p[0] == "marca") marks.Add(n(p[1])); else if (p[0] == "v") { Seg s = new Seg { File = Path.Combine(d, Path.GetFileName(p[1])), Start = n(p[2]), End = n(p[3]) }; o.Hevc = p[4] == "1"; if (File.Exists(s.File)) { s.Size = new FileInfo(s.File).Length; s.Ready.Set(); segs.Add(s); } } }
+                { string[] p = l.Split('|'); if (p[0] == "jogo" && p[1].Trim() != "") o.Match = p[1]; else if (p[0] == "inicio") Started = new DateTime((long)n(p[1])); else if (p[0] == "som") { o.Split = p[1] == "1"; o.SysGain = n(p[2]); o.MicGain = n(p[3]); } else if (p[0] == "direto") direct = n(p[1]); else if (p[0] == "fim") matchEnd = n(p[1]); else if (p[0] == "marca") { marks.Add(n(p[1])); marks.Sort(); } else if (p[0] == "v") { Seg s = new Seg { File = Path.Combine(d, Path.GetFileName(p[1])), Start = n(p[2]), End = n(p[3]) }; o.Hevc = p[4] == "1"; if (File.Exists(s.File) && !segs.Any(x => x.File == s.File)) { s.Size = new FileInfo(s.File).Length; s.Ready.Set(); segs.Add(s); } } }
                 catch (Exception e) { if (!(e is FormatException || e is IndexOutOfRangeException || e is OverflowException || e is ArgumentException)) throw; Log.Write("linha da ficha: " + l); }
             segs.Sort((a, b) => a.Start.CompareTo(b.Start)); end = segs.Count > 0 ? segs[segs.Count - 1].End : 0; if (matchEnd < 0 || matchEnd > end) matchEnd = end; if (Directory.GetFiles(d, "s*.*").Length > 0) sys = new PcmStore(d, "s"); if (Directory.GetFiles(d, "o*.*").Length > 0) oth = new PcmStore(d, "o"); if (Directory.GetFiles(d, "m*.*").Length > 0) mic = new PcmStore(d, "m");
         }
@@ -236,7 +251,7 @@ namespace Klipa
         public double Bytes { get { lock (segs) return segs.Sum(s => s.Size) + MatchFor * (oth != null ? 72000 : 56000); } }
         /// <summary>Se não cabe inteira no disco, saem os pedaços do começo.</summary>
         public void Fit(double room) { while (segs.Count > 1 && Bytes > room) segs.RemoveAt(0); }
-        public string SaveMatch(string folder) { if (segs.Count == 0) throw new Exception("A partida não tem nada gravado."); o.Folder = folder; return Save(segs[0].Start, matchEnd, "Partida", Started.AddSeconds(segs[0].Start)); }
+        public string SaveMatch(string folder) { if (segs.Count == 0) throw new Exception("A partida não tem nada gravado."); o.Folder = folder; double f = Math.Max(direct, segs[0].Start); return Save(f, matchEnd, Direta ? "Gravação" : "Partida", Started.AddSeconds(f)); }
         /// <summary>Quanto da partida ainda cabe: o começo só sai se ela passar do limite ou se o disco estiver acabando, porque montar o arquivo pede o mesmo tanto de novo.</summary>
         double Room(double now)
         {
@@ -256,14 +271,17 @@ namespace Klipa
         }
 
         // taxa variável: menu e cena parada quase não ocupam espaço, e a ação recebe o que precisa
-        Encoder NewEncoder(Gpu g, string file) { int r = RecordOptions.Rate(W, H, o.Fps, o.Quality, o.Hevc); Encoder.Options e = new Encoder.Options { Video = o.Hevc ? G.HEVC : G.H264, W = W, H = H, Fps = o.Fps, Bitrate = r, Rate = 1, MaxBitrate = (int)Math.Min(120e6, r * 1.6), Gop = o.Fps, Hardware = true, Realtime = true }; return new Encoder(file, e, g); }
+        /* abrir e fechar o codificador ao mesmo tempo derruba alguns drivers: um de cada vez, em todas as gravações */ static readonly object Placa = new object(); /// <summary>Tem uma gravação em HEVC andando.</summary>
+        public static volatile bool EmHevc;
+        Encoder NewEncoder(Gpu g, string file) { int r = RecordOptions.Rate(W, H, o.Fps, o.Quality, o.Hevc); Encoder.Options e = new Encoder.Options { Video = o.Hevc ? G.HEVC : G.H264, W = W, H = H, Fps = o.Fps, Bitrate = r, Rate = 1, MaxBitrate = (int)Math.Min(120e6, r * 1.6), Gop = o.Fps, Hardware = true, Realtime = true }; EmHevc = o.Hevc; lock (Placa) return new Encoder(file, e, g); }
 
+        static void Preto(Encoder e, Gpu g) { Tex t = e.NextTarget(); g.Target(t); g.Clear(t, 0, 0, 0, 1); e.Submit(0); }
         void Run()
         {
             Com.InitThread(); Native.timeBeginPeriod(1); if (o.Monitor != IntPtr.Zero) { int a_, b_; if (ScreenGrabber.Find(o.Monitor, out a_, out b_)) { o.Adapter = a_; o.Output = b_; } } ScreenGrabber sg = null; Encoder cur = null, nextEnc = null; Seg seg = null, nextSeg = null; Task_ prep = null; int n = 0;
             try
             {
-                sg = new ScreenGrabber(o.Adapter, o.Output, o.Cursor); int dw = sg.W, dh = sg.H; if (sg.Rot % 2 == 1 && dw > dh) { int x = dw; dw = dh; dh = x; } double k = o.Height > 0 && Math.Min(dw, dh) > o.Height ? (double)o.Height / Math.Min(dw, dh) : 1; if (!o.Hevc) k = Math.Min(k, 4096.0 / Math.Max(dw, dh)); W = (int)(dw * k / 2) * 2; H = (int)(dh * k / 2) * 2;
+                sg = new ScreenGrabber(o.Adapter, o.Output, o.Cursor, () => quit, o.Window); int dw = sg.W, dh = sg.H; if (sg.Rot % 2 == 1 && dw > dh) { int x = dw; dw = dh; dh = x; } double k = o.Height > 0 && Math.Min(dw, dh) > o.Height ? (double)o.Height / Math.Min(dw, dh) : 1; if (!o.Hevc) k = Math.Min(k, 4096.0 / Math.Max(dw, dh)); if (o.Window != IntPtr.Zero) k = Math.Max(k, 256.0 / Math.Min(dw, dh)); /* os codificadores recusam imagem pequena demais */ W = (int)(dw * k / 2) * 2; H = (int)(dh * k / 2) * 2;
                 if (o.Frames) small = sg.Gpu.Create(256, 144, Gpu.BGRA, true, false);
                 EncoderName = MF.HardwareEncoder(o.Hevc ? G.HEVC : G.H264); if (EncoderName == null) throw new Exception("Esta placa de vídeo não tem gravação por hardware. Sem isso a gravação contínua pesaria demais.");
                 if (Ensaio) { sys = new PcmStore(dir, "s"); if (o.Pid != 0) oth = new PcmStore(dir, "o"); mic = new PcmStore(dir, "m"); double done = -1; PcmStore s1 = sys, m1 = mic, o1 = oth; fake = new Timer(delegate { lock (s1) { double now = Now; if (done < 0) done = now; int many = (int)((now - done) * 48000); if (many < 480) return; float[] a = new float[many * 2], b = new float[many * 2], c = new float[many * 2]; for (int i = 0; i < many; i++) { double t = done + i / 48000.0; a[i * 2] = a[i * 2 + 1] = (float)(0.3 * Math.Sin(2 * Math.PI * 440 * t)); b[i * 2] = b[i * 2 + 1] = (float)(0.3 * Math.Sin(2 * Math.PI * 1200 * t)); c[i * 2] = c[i * 2 + 1] = (float)(0.2 * Math.Sin(2 * Math.PI * 2500 * t)); } try { s1.Write(a, many, done); m1.Write(b, many, done); if (o1 != null) o1.Write(c, many, done); } catch (IOException) { } done += many / 48000.0; } }, null, 0, 50); }
@@ -286,15 +304,15 @@ namespace Klipa
                     {
                         if (prep.Error != null) throw prep.Error; Encoder old = cur; Seg os = seg; os.End = os.Start + len; cur = nextEnc; seg = nextSeg; seg.Start = os.End; idx = 0; nextEnc = null; nextSeg = null; prep = null; lock (segs) segs.Add(seg); if (cut) { cut = false; wasCut.Set(); } Close(old, os);
                     }
-                    if (small != null) Frame(sg, now);
+                    if (small != null) Frame(sg, now); if (Olhar != null) Peek(sg, now);
                     if (now - lastPrune > 5) { lastPrune = now; Prune(now); }
                 }
             }
             catch (Exception e) { Log.Write("gravação", e); Error = e.Message; }
-            Running = false;
-            if (cur != null && seg != null) { seg.End = Now; try { cur.Finish(); } catch (Exception e) { seg.Bad = true; Log.Write("fechar pedaço", e); } cur.Dispose(); Note(seg); seg.Ready.Set(); }
-            if (prep != null) { prep.Wait(); if (nextEnc != null) nextEnc.Dispose(); } if (cs != null) cs.Dispose(); if (co != null) co.Dispose(); if (cm != null) cm.Dispose(); if (sys != null) sys.Dispose(); if (oth != null) oth.Dispose(); if (mic != null) mic.Dispose(); wasCut.Set();
-            for (int i = 0; i < 600 && Thread.VolatileRead(ref closing) > 0; i++) Thread.Sleep(10); if (small != null) small.Dispose(); if (sg != null) sg.Dispose(); Raise();
+            Running = false; if (sg != null) sg.Free();
+            if (cur != null && seg != null) { seg.End = Now; lock (Placa) { try { if (cur.Empty && sg != null) Preto(cur, sg.Gpu); cur.Finish(); } catch (Exception e) { seg.Bad = true; Log.Write("fechar pedaço", e); } cur.Dispose(); } Note(seg); seg.Ready.Set(); }
+            bool solta = prep == null; if (prep != null) { prep.Wait(); solta = prep.Done; Encoder e = nextEnc; if (e != null) lock (Placa) { /* aberto e nunca usado: recebe um quadro preto, porque fechar vazio confunde o driver */ try { Preto(e, sg.Gpu); e.Finish(); } catch (Exception x) { Log.Write("fechar o pedaço de reserva", x); } e.Dispose(); try { File.Delete(nextSeg.File); } catch (IOException) { } } } if (cs != null) cs.Dispose(); if (co != null) co.Dispose(); if (cm != null) cm.Dispose(); if (sys != null) sys.Dispose(); if (oth != null) oth.Dispose(); if (mic != null) mic.Dispose(); wasCut.Set();
+            for (int i = 0; i < 3000 && Thread.VolatileRead(ref closing) > 0; i++) Thread.Sleep(10); if (!solta || Thread.VolatileRead(ref closing) > 0) Log.Write("a placa não terminou de fechar um pedaço"); /* tirar a placa de baixo dele derrubaria o programa: melhor deixar aberta */ else { if (small != null) small.Dispose(); if (sg != null) sg.Dispose(); } Raise();
         }
         /// <summary>Miniaturas da fita: pede a cópia num quadro e só lê alguns quadros depois, para nunca esperar pela placa.</summary>
         void Frame(ScreenGrabber sg, double now)
@@ -304,11 +322,20 @@ namespace Klipa
             asked = false; nextFrame = frameAt + Math.Max(2, o.Minutes * 60 / 140); double t = frameAt;
             ThreadPool.QueueUserWorkItem(delegate { try { Jpeg(b, 256, 144, FrameFile(dir, t)); lock (frames) frames.Add(t); } catch (Exception e) { Log.Write("miniatura", e); } });
         }
+        /// <summary>Se alguém pedir, recebe quatro vezes por segundo o pedaço da tela onde fica o aviso de abate: imagem, largura, altura, escala e instante. Vem de outra linha de execução.</summary>
+        public volatile Action<byte[], int, int, double, double> Olhar; double peekAt, nextPeek; bool peeked; int peeking;
+        void Peek(ScreenGrabber sg, double now)
+        {
+            int x, y, w, h; Tex d = sg.Desk; if (d == null || sg.Rot != 0) return; Olho.Lugar(d.W, d.H, out x, out y, out w, out h);
+            if (!peeked) { if (now >= nextPeek && !Hidden && Thread.VolatileRead(ref peeking) == 0) { sg.Gpu.AskBox(d, x, y, w, h); peeked = true; peekAt = now; nextPeek = now + .25; } return; }
+            if (now - peekAt < .03) return; byte[] b = sg.Gpu.TryBox(); if (b == null) { if (now - peekAt > 2) peeked = false; return; } peeked = false; double t = peekAt, k = d.H / 1080.0; Action<byte[], int, int, double, double> to = Olhar; if (to == null || b.Length != w * h * 4) return;
+            Interlocked.Increment(ref peeking); ThreadPool.QueueUserWorkItem(delegate { try { to(b, w, h, k, t); } catch (Exception e) { Log.Write("olhar", e); } finally { Interlocked.Decrement(ref peeking); } });
+        }
         static void Jpeg(byte[] b, int w, int h, string file)
         {
             using (var m = new System.Drawing.Bitmap(w, h, System.Drawing.Imaging.PixelFormat.Format32bppRgb)) { var l = m.LockBits(new System.Drawing.Rectangle(0, 0, w, h), System.Drawing.Imaging.ImageLockMode.WriteOnly, m.PixelFormat); Marshal.Copy(b, 0, l.Scan0, b.Length); m.UnlockBits(l); m.Save(file, System.Drawing.Imaging.ImageFormat.Jpeg); }
         }
-        int closing; void Close(Encoder e, Seg s) { Interlocked.Increment(ref closing); ThreadPool.QueueUserWorkItem(delegate { try { e.Finish(); } catch (Exception x) { s.Bad = true; Log.Write("fechar pedaço", x); } try { e.Dispose(); Note(s); } finally { s.Ready.Set(); Interlocked.Decrement(ref closing); } }); }
+        int closing; void Close(Encoder e, Seg s) { Interlocked.Increment(ref closing); ThreadPool.QueueUserWorkItem(delegate { try { lock (Placa) { try { e.Finish(); } catch (Exception x) { s.Bad = true; Log.Write("fechar pedaço", x); } e.Dispose(); } Note(s); } finally { s.Ready.Set(); Interlocked.Decrement(ref closing); } }); }
         sealed class Task_ { public volatile bool Done; public Exception Error; readonly ManualResetEvent ev = new ManualResetEvent(false); public Task_(Action a) { ThreadPool.QueueUserWorkItem(delegate { try { a(); } catch (Exception e) { Error = e; } Done = true; ev.Set(); }); } public void Wait() { ev.WaitOne(10000); } }
         void Raise() { Action a = Changed; if (a != null) a(); }
 
@@ -324,7 +351,7 @@ namespace Klipa
         public string SaveRange(double from, double to) { return Save(Math.Max(0, from), Math.Min(Now, to), "Clipe"); }
         /// <summary>Pasta onde o próximo clipe entra.</summary>
         public string Folder { set { o.Folder = value; } }
-        public string StopManual() { double f = ManualFrom; ManualFrom = -1; return f < 0 ? null : Save(f, Now, "Gravação"); }
+        public string StopManual() { double f = ManualFrom; ManualFrom = -1; if (f < 0) return null; string r = Save(f, Now, "Gravação"); if (guarda) lock (noting) { guarda = false; try { File.Delete(Path.Combine(dir, Ficha)); } catch (IOException) { } } return r; }
 
         string Save(double from, double to, string label, DateTime? when = null)
         {
@@ -418,6 +445,7 @@ namespace Klipa
             for (int i = 0; i < n * 2; i++) m[i] = m[i] > 0.9f || m[i] < -0.9f ? (float)(Math.Sign(m[i]) * (0.9 + 0.1 * Math.Tanh((Math.Abs(m[i]) - 0.9) * 5))) : m[i]; WavWriter.ToPcm(m, 0, pcm, n);
             long a = pos * 10000000L / 48000, e = (pos + n) * 10000000L / 48000; IntPtr s; fixed (byte* b = pcm) s = MF.Sample(b, n * 4, a, e - a); int hr = Com.Call(w, 6, Com.N(au), (void*)s); Com.Release(ref s); Com.Check(hr, "Som do clipe");
         }
-        public void Dispose() { if (opened) return; if (fake != null) fake.Dispose(); quit = true; EndMatch(); th.Join(8000); for (int i = 0; i < 3000 && Thread.VolatileRead(ref saving) > 0; i++) Thread.Sleep(10); if (o.Match != null) return; /* os pedaços viram a partida depois */ try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch (Exception e) { Log.Write("apagar pedaços", e); } }
+        /// <summary>O Windows está desligando ou o programa está saindo: não dá para esperar muito.</summary>
+        public bool Pressa; public void Dispose() { if (opened) return; if (fake != null) fake.Dispose(); quit = true; EndMatch(); th.Join(Pressa ? 8000 : 60000); for (int i = 0; i < 3000 && Thread.VolatileRead(ref saving) > 0; i++) Thread.Sleep(10); if (Fica) { if (guarda) Note("fim", Now); return; } /* os pedaços viram a partida depois */ try { if (Directory.Exists(dir)) Directory.Delete(dir, true); } catch (Exception e) { Log.Write("apagar pedaços", e); } }
     }
 }

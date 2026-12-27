@@ -27,7 +27,7 @@ namespace Klipa
         {
             using (Recorder r = Recorder.Open(dir))
             {
-                if (r.MatchFor < min) return null; string to = Path.Combine(folder, named(r.Match)); Directory.CreateDirectory(to); Trim(folder, limitGB, r.Bytes); r.Fit(Free(to) - 1 * GB); return r.SaveMatch(to);
+                if (r.MatchFor < (r.Direta ? 1 : min)) return null; string to = Path.Combine(folder, named(r.Match)); Directory.CreateDirectory(to); if (!r.Direta) Trim(folder, limitGB, r.Bytes); r.Fit(Free(to) - 1 * GB); return r.SaveMatch(to);
             }
         }
         const string Pronta = "pronta.txt";

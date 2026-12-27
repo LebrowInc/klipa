@@ -15,6 +15,12 @@ Os dois vão para a mesma pasta, `%LOCALAPPDATA%\Programs\Klipa`. É assim que u
 
 Instalação silenciosa: `Instalar-Klipa-Editor.exe --quieto [--pasta <pasta>]`. Para remover: `"Remover Klipa Editor.exe" --remover --quieto`.
 
+## Atualização
+
+`src/Novo.cs` procura, baixa e confere; `src/NovoCartao.cs` é o cartão, igual nos dois programas. A pergunta é um `HEAD` em `releases/latest`: o GitHub responde com o endereço da última versão, e só vale um endereço desta página com três números, maior que a versão de agora. O instalador vem por HTTPS e é conferido com o `SHA256.txt` da mesma versão, ao chegar e de novo na hora de abrir. Isso garante que o arquivo chegou inteiro; não é uma assinatura, então a segurança dele é a da conta do GitHub. Toda versão publicada precisa dos dois instaladores e do `SHA256.txt`.
+
+O instalador recebe `--atualizar --espera <processo>`: espera o programa fechar, troca e abre de novo. Com `--quieto` no lugar, troca em silêncio, para quem escolheu "Quando eu fechar". "Agora não" descansa três dias, só para aquela versão. Uma cópia fora da pasta de instalação não procura sozinha, e o motor do Recorder nunca procura.
+
 ## Segurança
 
 - `src/Seguro.cs` confere todo projeto antes de abrir: caminhos, cores, letras e números. Caminho de rede só vale se a pessoa já trouxe algo daquele servidor (`Settings.Servers`). Campo novo em `Clip` ou `Project` que aceite caminho, cor ou nome de letra precisa passar por lá. A prova é "projeto de fora", na parte 5 de `testar.sh`.
@@ -39,11 +45,12 @@ Na ordem, e a primeira resposta vale:
 
 1. O que a pessoa marcou em Ajustes > Jogos, ligado ou ignorado.
 2. A lista de títulos famosos em `src/Acervo.cs`. Para incluir um, basta `programa=Nome`.
+   Antes das outras respostas, os lançadores ficam de fora (`Jogos.Lancador` e `Porta`): pelo nome, pela pasta e pelo que o próprio arquivo diz ser. Eles ficam na pasta dos jogos e não fecham junto com eles, então a partida nunca terminaria.
 3. O que está instalado por Steam, Epic, GOG, Ubisoft, EA, Riot, Battle.net, Rockstar e Xbox, e o que a Barra de Jogos do Windows já viu.
 4. Arquivos de motor de jogo ao lado do programa: Unity, Unreal, Godot, GameMaker, RPG Maker, Source.
-5. Programa desconhecido em foco e em tela cheia por 2 segundos. Navegadores, players e películas ficam de fora.
+5. Só se a pessoa ligar em Ajustes > Jogos (vem desligado): programa desconhecido em foco e em tela cheia por 2 segundos. Navegadores, players e películas ficam de fora.
 
-Nada é lido de dentro do jogo. Sem jogo aberto não há captura: o Windows avisa quando a janela da frente muda. Quando o jogo fecha, a gravação para na hora e a fita fica disponível por 2 minutos.
+Nada é lido de dentro do jogo. Sem jogo aberto não há captura, nem opção para isso: a Live Screen dorme, e o Windows avisa quando a janela da frente muda. Quando o jogo fecha, a gravação para na hora e a fita fica disponível por 2 minutos.
 
 ## Formato e tamanho
 
@@ -56,6 +63,14 @@ Medido com um clipe de CS2: o HEVC ocupou cerca de 20% menos em ação e 80% men
 `src/Trilhas.cs` marca as faixas extras como desligadas e do mesmo grupo da principal: todo tocador toca só a mistura. O leitor do Windows lista as faixas em outra ordem, então `MediaFile.SoundStreams` casa cada uma pela taxa de som. Por isso as taxas precisam ser todas diferentes. No Editor, "Separar faixas de áudio" cria um clipe de som para cada.
 
 Quem separa o som do jogo do som dos outros programas é o próprio Windows (`SomDe`, em `src/Audio.cs`): uma captura só com o jogo e os programas que ele abriu, outra com todo o resto. Nada entra no jogo. Pede o Windows 10 de 2020 (versão 2004) ou mais novo. Antes dele, sem jogo aberto, ou com uma saída de som escolhida em Ajustes, o som do PC vai todo junto, como era.
+
+### Jogadas sozinhas
+
+`src/Jogadas.cs` nunca entra no jogo. No CS2 usa a Game State Integration: o jogo manda o placar para `127.0.0.1`, com uma senha sorteada que fica no arquivo de ajustes, e só contam os abates da própria pessoa. Dois abates com menos de 10 s entre eles (três no mata-mata), ou o quarto da rodada, viram uma marca no último. No League of Legends pergunta à Live Client Data a cada 2 s, e cada abate vale. No Dota 2 é a mesma integração do CS2, e o jogo só conta se tiver `-gamestateintegration` nas opções de inicialização. No Rocket League é a [Stats API](https://www.rocketleague.com/en/developer/stats-api) oficial: um JSON atrás do outro em `127.0.0.1:49123`, duas vezes por segundo, e cada gol da própria pessoa vale. O Recorder só troca o `PacketSendRate` se ele estiver em 0, e devolve o valor ao desligar.
+
+O VALORANT não conta os abates a outros programas, então `src/Olho.cs` procura o desenho do abate na imagem que já está sendo gravada. Quatro vezes por segundo o Recorder lê um pedaço de 180×144 (em 1080p), embaixo no meio, e procura um anel claro e fino. O miolo muda com a skin da arma, o anel não. A nota vai de 0 a 1 e vale a partir de 0,25: em 50 imagens de partida sem abate a maior foi 0,03, e das 50 com o desenho 46 passaram. As imagens são de dois conjuntos públicos do Roboflow Universe (CC BY 4.0), [valorant-kill-detector](https://universe.roboflow.com/raphaels-workspace-0kiv9/valorant-kill-detector) e [valorant](https://universe.roboflow.com/daniels-magonis-0pjzx/valorant-9ufcp); nenhuma vai no programa. O anel tem que aparecer em duas leituras e sumir em até 15 s. Não sabemos ainda se ele aparece também ao assistir a um colega.
+
+Nos outros jogos fica o Alt+F8.
 
 ### Momentos
 
@@ -70,9 +85,21 @@ A fita já é gravada em pedaços de 12 segundos. Com `Settings.Matches`, ela s�
 - O nome do arquivo diz tudo: `Partida <data>` pode sair, `Partida guardada <data>` nunca sai, e qualquer outro nome é um vídeo da pessoa. Menos de 1 minuto de jogo não vira partida.
 - Cada jogo é uma partida. Trocar de monitor ou de qualidade no meio começa outra.
 
+### Separar a partida
+
+Alt+F7 (`Agent.Outra`) fecha a partida em um vídeo e começa outra sem sair do jogo. A que fechou é montada com o jogo aberto, na menor prioridade.
+
+### Gravar direto
+
+Alt+F9 pergunta o que gravar: uma tela ou uma janela, com ou sem som (`src/Escolha.cs`). A mesma lista aparece na janela, no cantinho e, pela tecla, no alto da tela. Com um jogo na frente ele começa sem perguntar. Uma janela só é gravada pelo Windows.Graphics.Capture (`src/Janela.cs`), que pede o Windows 10 de 2018 (versão 1803) ou mais novo; se ela fechar, o vídeo é salvo ali.
+
+### Quando o driver da placa cai
+
+Quem codifica é a placa de vídeo, pelo Media Foundation do Windows, e o driver roda dentro do nosso processo: se ele quebra, leva o Recorder junto. `src/Queda.cs` anota em `quedas.txt` onde foi, abre o motor de novo e a partida é montada com o que já estava no disco. Depois de uma queda no HEVC, o Recorder usa H.264 por 30 dias. Três quedas em 10 minutos e ele para de insistir. Abrir e fechar codificadores passa por uma trava só (`Recorder.Placa`).
+
 ### O cantinho
 
-`src/Cantinho.cs` é um processo (`--canto`) que só vive enquanto o painel está aberto: abre em cerca de 0,4 segundo e some ao clicar fora. Ele e a janela dizem as mesmas frases (`Falas`) e usam as mesmas capas (`Capas`), que dá para arrastar para uma conversa. O motor continua sem janela nenhuma: parado, ocupa 25 MB e não usa o processador.
+`src/Cantinho.cs` é um processo (`--canto`) que começa quando o mouse chega no ícone, fora de um jogo. Pronto, ele abre em cerca de 15 ms; do zero, em 0,3 segundo. Some ao clicar fora, espera 3 minutos escondido e sai da memória. Se um jogo abre, sai na hora. Ele e a janela dizem as mesmas frases (`Falas`) e usam as mesmas capas (`Capas`), que dá para arrastar para uma conversa. O motor continua sem janela nenhuma: parado, ocupa 25 MB e não usa o processador.
 
 ### Limite dos clipes
 
