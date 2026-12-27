@@ -448,7 +448,7 @@ namespace Klipa
             Clip k = c.Clone(false); k.Filter = 0; k.Fx.Clear(); k.Keys.Clear(); k.X = k.Y = k.Angle = k.Corner = 0; k.Scale = k.Opacity = 1; k.AnimIn = k.AnimOut = k.AnimLoop = 0; k.Dur += 3600; k.BlendMode = 0; k.Chroma = false; k.Fit = FitMode.Preencher; k.Start = t - 1.1; /* parada, a amostra é sempre do mesmo instante do efeito */ change(k);
             Tex s = Source(p, c, t, 1, null); if (s == null) return null; k.Rot = c.Rot;
             Project q = new Project { W = w, H = h }; Tex o = Gpu.Create(w, h, Gpu.BGRA, true, false);
-            try { Gpu.Target(o); Gpu.Clear(o, 0, 0, 0, 1); foreach (string f in k.Fx.Keys) { Efeitos.Item e = Efeitos.Of(f); if (e != null) k.Start = t - e.At; } DrawClip(q, k, t + phase, o, s, 1); return Gpu.ReadBack(o); } finally { o.Dispose(); }
+            try { Gpu.Target(o); Gpu.Clear(o, 0, 0, 0, 1); foreach (string f in k.Fx.Keys) { Efeitos.Item e = Efeitos.Of(f); if (e != null) k.Start = t - e.At; if (e != null && e.Span) { k.Dur = 3; k.Start = t + phase - (e.At + phase) % 3; } } DrawClip(q, k, t + phase, o, s, 1); return Gpu.ReadBack(o); } finally { o.Dispose(); }
         }
 
         public void DropReaders()

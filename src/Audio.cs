@@ -276,6 +276,25 @@ namespace Klipa
         public static IntPtr Service(IntPtr client, string iid) { Guid g = new Guid(iid); IntPtr p; Com.Check(Com.Call(client, 14, &g, &p), "Serviço de som"); return p; }
     }
 
+    /// <summary>O som de um programa só, ou o de todos menos ele. Quem separa é o próprio Windows: nada entra no jogo.</summary>
+    public static unsafe class SomDe
+    {
+        [ComImport, Guid("72A22D78-CDE4-431D-B8CC-843A71199B6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IPedido { [PreserveSig] int Result(out int hr, out IntPtr unk); }
+        [ComImport, Guid("41D949AB-9862-444A-80F6-C261334DA5EB"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IPronto { [PreserveSig] int Completed(IntPtr op); }
+        [ComImport, Guid("94EA2B94-E9CC-49E0-C0FF-EE64CA8F5B90"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)] interface IAgil { }
+        sealed class Pronto : IPronto, IAgil { public readonly ManualResetEvent Ev = new ManualResetEvent(false); public int Completed(IntPtr op) { Ev.Set(); return 0; } }
+        [DllImport("mmdevapi.dll", CharSet = CharSet.Unicode, ExactSpelling = true)] static extern int ActivateAudioInterfaceAsync(string path, ref Guid iid, void* how, IPronto done, out IPedido op);
+
+        /// <param name="others">tudo o que toca no PC, menos este programa e os que ele abriu</param>
+        public static IntPtr Client(int pid, bool others)
+        {
+            int* a = stackalloc int[3]; a[0] = 1; a[1] = pid; a[2] = others ? 1 : 0; byte* v = stackalloc byte[24]; *(long*)v = 65; *(long*)(v + 8) = 12; *(IntPtr*)(v + 16) = (IntPtr)a; Guid g = new Guid("1CB9AD4C-DBFA-4c32-B178-C2F568A703B2"); Pronto p = new Pronto(); IPedido op;
+            Com.Check(ActivateAudioInterfaceAsync("VAD\\Process_Loopback", ref g, v, p, out op), "Som do programa"); if (!p.Ev.WaitOne(4000)) throw new Exception("O Windows não respondeu ao pedido do som do programa."); int hr; IntPtr u; Com.Check(op.Result(out hr, out u), "Som do programa"); GC.KeepAlive(p); Com.Check(hr, "Som do programa"); IntPtr c = Com.Query(u, "1CB9AD4C-DBFA-4c32-B178-C2F568A703B2"); Com.Release(ref u); return c;
+        }
+        static int works; /// <summary>Só o Windows 10 de 2020 em diante sabe separar. Nos outros, o som do PC vai todo junto, como sempre foi.</summary>
+        public static bool Works { get { if (works == 0) { IntPtr c = IntPtr.Zero; try { c = Client(Process.GetCurrentProcess().Id, false); Wasapi.Init(c, 0x20000, 2000000); works = 1; } catch (Exception e) { Log.Write("este Windows não separa o som dos programas: " + e.Message); works = 2; } Com.Release(ref c); } return works == 1; } }
+    }
+
     /// <summary>Saída de som e relógio mestre da reprodução.</summary>
     public sealed unsafe class AudioOut : IDisposable
     {
@@ -339,9 +358,11 @@ namespace Klipa
     /// <summary>Captura do microfone ou do som do computador (loopback).</summary>
     public sealed unsafe class AudioCapture : IDisposable
     {
-        readonly Thread th; volatile bool quit; public volatile float Level; public string Error; readonly Action<float[], int, long> sink; readonly bool loop; readonly string id;
+        readonly Thread th; volatile bool quit; public volatile float Level; public string Error; readonly Action<float[], int, long> sink; readonly bool loop, others; readonly string id; readonly Func<int> of; int pid;
         /// <param name="onData">dados intercalados, quadros, instante do primeiro quadro em 100 ns (relógio do sistema)</param>
         public AudioCapture(bool loopback, string device, Action<float[], int, long> onData) { loop = loopback; id = device; sink = onData; th = new Thread(Run); th.IsBackground = true; th.Priority = ThreadPriority.AboveNormal; th.Start(); }
+        /// <summary>O som de um programa, ou de todos menos ele. Se o jogo trocar de processo, acompanha.</summary>
+        public AudioCapture(Func<int> program, bool allButIt, Action<float[], int, long> onData) { loop = true; of = program; others = allButIt; sink = onData; th = new Thread(Run); th.IsBackground = true; th.Priority = ThreadPriority.AboveNormal; th.Start(); }
         void Run()
         {
             Com.InitThread(); float[] b = new float[9600];
@@ -350,10 +371,10 @@ namespace Klipa
                 IntPtr c = IntPtr.Zero, s = IntPtr.Zero;
                 try
                 {
-                    c = Wasapi.Client(!loop, id); Wasapi.Init(c, loop ? 0x20000u : 0u, 2000000); s = Wasapi.Service(c, "C8ADBD64-E71E-48a0-A4DE-185C395CD317"); Com.Check(Com.Call(c, 10), "Start"); Error = null;
+                    c = of != null ? SomDe.Client(pid = of(), others) : Wasapi.Client(!loop, id); Wasapi.Init(c, loop ? 0x20000u : 0u, 2000000); s = Wasapi.Service(c, "C8ADBD64-E71E-48a0-A4DE-185C395CD317"); Com.Check(Com.Call(c, 10), "Start"); Error = null;
                     while (!quit)
                     {
-                        int next; int hr = Com.Call(s, 5, &next); if (hr < 0) break; if (next == 0) { Thread.Sleep(8); Level *= 0.9f; continue; }
+                        if (of != null && of() != pid) break; int next; int hr = Com.Call(s, 5, &next); if (hr < 0) break; if (next == 0) { Thread.Sleep(8); Level *= 0.9f; continue; }
                         byte* d; int n; uint fl; long dp, qp; if (Com.Call(s, 3, &d, &n, &fl, &dp, &qp) < 0) break;
                         if (b.Length < n * 2) b = new float[n * 2];
                         if ((fl & 2) != 0) Array.Clear(b, 0, n * 2); else Marshal.Copy((IntPtr)d, b, 0, n * 2); Com.Call(s, 4, Com.N(n));
@@ -362,7 +383,7 @@ namespace Klipa
                     Com.Call(c, 11);
                 }
                 catch (Exception e) { Error = e.Message; Log.Write("captura de som", e); }
-                Com.Release(ref s); Com.Release(ref c); for (int i = 0; i < 20 && !quit; i++) Thread.Sleep(50);
+                Com.Release(ref s); Com.Release(ref c); if (of != null && of() != pid) continue; for (int i = 0; i < 20 && !quit; i++) Thread.Sleep(50);
             }
         }
         public void Dispose() { quit = true; th.Join(1500); }

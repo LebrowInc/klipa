@@ -64,7 +64,7 @@ namespace Klipa
         public static string Cut(string path, double from, double to)
         {
             string dir = System.IO.Path.GetDirectoryName(path), n = System.IO.Path.GetFileNameWithoutExtension(path), fin = System.IO.Path.Combine(dir, n + " cortado.mp4"); for (int i = 2; File.Exists(fin); i++) fin = System.IO.Path.Combine(dir, n + " cortado " + i + ".mp4"); string tmp = System.IO.Path.Combine(dir, "." + System.IO.Path.GetFileNameWithoutExtension(fin) + ".salvando.mp4");
-            Com.InitThread(); IntPtr r = IntPtr.Zero, w = IntPtr.Zero; bool ok = false; Queue<KeyValuePair<long, IntPtr>> early = new Queue<KeyValuePair<long, IntPtr>>();
+            Com.InitThread(); IntPtr r = IntPtr.Zero, w = IntPtr.Zero; bool ok = false; long cutAt = 0; Queue<KeyValuePair<long, IntPtr>> early = new Queue<KeyValuePair<long, IntPtr>>();
             try
             {
                 Com.Check(Native.MFCreateSourceReaderFromURL(path, IntPtr.Zero, out r), "Abrir o clipe"); IntPtr a = MF.Attributes(); MF.Set(a, G.NoThrottle, 1u); int hr = Native.MFCreateSinkWriterFromURL(tmp, IntPtr.Zero, a, out w); Com.Release(ref a); Com.Check(hr, "Criar o corte");
@@ -74,14 +74,14 @@ namespace Klipa
                 {
                     uint i, f; long ts; IntPtr sm; if (Com.Call(r, 9, Com.N(MediaFile.AllStreams), null, &i, &f, &ts, &sm) < 0) break; if ((f & 3) != 0) over.Add(i); if (sm == IntPtr.Zero) continue;
                     if (!map.ContainsKey(i) || ts > end) { if (map.ContainsKey(i)) over.Add(i); Com.Release(ref sm); continue; }
-                    if (origin < 0) { if (i != video) { early.Enqueue(new KeyValuePair<long, IntPtr>(((long)i << 56) | ts, sm)); continue; } if (!Recorder.IsKey(sm, hevc)) { Com.Release(ref sm); continue; } origin = ts; }
+                    if (origin < 0) { if (i != video) { early.Enqueue(new KeyValuePair<long, IntPtr>(((long)i << 56) | ts, sm)); continue; } if (!Recorder.IsKey(sm, hevc)) { Com.Release(ref sm); continue; } origin = cutAt = ts; }
                     while (early.Count > 0) { KeyValuePair<long, IntPtr> e = early.Dequeue(); IntPtr q = e.Value; long et = e.Key & 0xFFFFFFFFFFFFFF; if (et >= origin) Put(w, map[(uint)(e.Key >> 56)], q, et - origin, false); Com.Release(ref q); }
                     if (ts >= origin) Put(w, map[i], sm, ts - origin, i == video && Recorder.IsKey(sm, hevc)); Com.Release(ref sm);
                 }
                 if (origin < 0) throw new Exception("Não achei imagem nesse pedaço."); Com.Check(Com.Call(w, 11), "Fechar o corte"); ok = true;
             }
             finally { while (early.Count > 0) { IntPtr q = early.Dequeue().Value; Com.Release(ref q); } Com.Release(ref w); Com.Release(ref r); if (!ok) try { File.Delete(tmp); } catch (IOException) { } }
-            string[] names = Trilhas.Names(path); if (names.Length > 1) try { Trilhas.Mark(tmp, names.Skip(1).ToArray()); } catch (Exception e) { Log.Write("nomear faixas", e); } File.Move(tmp, fin); return fin;
+            string[] names = Trilhas.Names(path); if (names.Length > 1) try { Trilhas.Mark(tmp, names.Skip(1).ToArray()); } catch (Exception e) { Log.Write("nomear faixas", e); } try { double o = cutAt / 1e7; Marcas.Write(tmp, Marcas.Read(path).Where(x => x < to).Select(x => x - o)); } catch (Exception e) { Log.Write("momentos do corte", e); } File.Move(tmp, fin); return fin;
         }
         static void Put(IntPtr w, int id, IntPtr s, long t, bool key) { Com.Call(s, 36, (void*)t); MF.Delete(s, G.DecodeTime); if (key) MF.Set(s, G.CleanPoint, 1u); Com.Check(Com.Call(w, 6, Com.N(id), (void*)s), "Copiar"); }
     }

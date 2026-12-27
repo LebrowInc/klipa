@@ -58,11 +58,11 @@ namespace Klipa
         public static event Action Changed; static void Tell() { Action a = Changed; if (a != null) a(); }
         internal static bool Song(Clip c) { return c.Path.StartsWith("klipa:") || c.Path.StartsWith(Music.Dir, StringComparison.OrdinalIgnoreCase); }
         /// <summary>O clipe tem jogo e voz em faixas separadas, ou a pessoa já separou os dois.</summary>
-        public static bool HasVoice(Project p) { return p.All.Any(c => c.Sounds && !c.Mute && (c.Kind == MediaKind.Video && c.RevOf == null && Trilhas.Split(c.Path) || c.Kind == MediaKind.Audio && c.Name == Trilhas.Voz)); }
+        public static bool HasVoice(Project p) { return p.All.Any(c => c.Sounds && !c.Mute && (c.Kind == MediaKind.Video && c.RevOf == null && Trilhas.Voice(c.Path) > 0 || c.Kind == MediaKind.Audio && c.Name == Trilhas.Voz)); }
         /// <summary>O projeto como o reconhecedor deve ouvir: sem as músicas e efeitos do Klipa e, se a pessoa quiser, sem o som do jogo.</summary>
         public static Project Ear(Project p, bool voice)
         {
-            Project q = p.Clone(); q.Volume = 1; foreach (Track t in q.Tracks) foreach (Clip c in t.Clips) { if (!c.Sounds) continue; if (Song(c)) c.Mute = true; else if (voice && c.Kind == MediaKind.Audio && c.Name == Trilhas.Jogo) c.Mute = true; else if (voice && c.Kind == MediaKind.Video && c.RevOf == null && Trilhas.Split(c.Path)) c.AudioTrack = 2; c.Denoise = 0; c.VoiceBoost = false; } return q;
+            Project q = p.Clone(); q.Volume = 1; foreach (Track t in q.Tracks) foreach (Clip c in t.Clips) { if (!c.Sounds) continue; if (Song(c)) c.Mute = true; else if (voice && c.Kind == MediaKind.Audio && (c.Name == Trilhas.Jogo || c.Name == Trilhas.Programas)) c.Mute = true; else if (voice && c.Kind == MediaKind.Video && c.RevOf == null && Trilhas.Voice(c.Path) > 0) c.AudioTrack = Trilhas.Voice(c.Path); c.Denoise = 0; c.VoiceBoost = false; } return q;
         }
         public static double Until(Project ear) { double z = 0; foreach (Track t in ear.Tracks) if (!t.Muted) foreach (Clip c in t.Clips) if (c.Sounds && !c.Mute) z = Math.Max(z, c.End); return z; }
         /// <param name="done">recebe as palavras, ou nulo com o erro; nulo sem erro é quando a pessoa parou</param>

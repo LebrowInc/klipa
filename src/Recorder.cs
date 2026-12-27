@@ -177,7 +177,7 @@ namespace Klipa
 
     public sealed class RecordOptions
     {
-        public IntPtr Monitor; /* se vier, vale no lugar de Adapter e Output */ public bool Frames; public int Adapter, Output, Height, Fps = 60, Quality = 1; public bool Cursor = true, System_ = true, Mic; public string MicId; public double SysGain = 1, MicGain = 1.3; /* com o som do PC e o microfone ligados, o clipe leva também cada um na sua faixa */ public bool Split; public double Minutes = 5; public string Buffer, Folder; public bool Hevc; /* nome do jogo: a fita guarda a partida inteira, até este tanto de GB */ public string Match; public double MatchLimit = 20;
+        public IntPtr Monitor; /* se vier, vale no lugar de Adapter e Output */ public bool Frames; public int Adapter, Output, Height, Fps = 60, Quality = 1; public bool Cursor = true, System_ = true, Mic; public string MicId; public double SysGain = 1, MicGain = 1.3; /* com o som do PC e o microfone ligados, o clipe leva também cada um na sua faixa */ public bool Split; public double Minutes = 5; public string Buffer, Folder; public bool Hevc; /* nome do jogo: a fita guarda a partida inteira, até este tanto de GB */ public string Match; public double MatchLimit = 20; /* o programa do jogo: com ele, o som dos outros vai numa faixa própria, ou fica de fora */ public int Pid; public bool Others = true;
         public string SysId; static int hevc; /// <summary>A placa grava HEVC e o Windows abre? Se faltar um dos dois, fica no H.264.</summary>
         public static bool CanHevc { get { if (hevc == 0) hevc = MF.HardwareEncoder(G.HEVC) != null && MF.Opens(G.HEVC) ? 1 : 2; return hevc == 1; } }
         /// <summary>Bits por segundo no movimento. Medido com CS2: HEVC a 80% empata com o H.264 em qualidade.</summary>
@@ -187,7 +187,7 @@ namespace Klipa
     public sealed unsafe class Recorder : IDisposable
     {
         sealed class Seg { public string File; public double Start, End, Size; public ManualResetEvent Ready = new ManualResetEvent(false); public bool Bad; }
-        readonly RecordOptions o; readonly string dir; readonly Thread th; readonly List<Seg> segs = new List<Seg>(); PcmStore sys, mic; AudioCapture cs, cm; readonly long t0 = Stopwatch.GetTimestamp(); volatile bool quit, cut; readonly ManualResetEvent wasCut = new ManualResetEvent(false);
+        readonly RecordOptions o; readonly string dir; readonly Thread th; readonly List<Seg> segs = new List<Seg>(); PcmStore sys, oth, mic; AudioCapture cs, co, cm; /* o jogo pode trocar de processo no meio */ public volatile int Pid; readonly long t0 = Stopwatch.GetTimestamp(); volatile bool quit, cut; readonly ManualResetEvent wasCut = new ManualResetEvent(false);
         public volatile string Error; public volatile bool Running; public double ManualFrom = -1; public int W, H; public volatile int Late; public string EncoderName; int saving; public event Action Changed; public double CpuMs; /* esconde a tela quando a pessoa sai do jogo */ public volatile bool Hidden; readonly List<double> frames = new List<double>(); Tex small; double nextFrame, frameAt; bool asked;
         public string Dir { get { return dir; } } /// <summary>Instantes que têm miniatura na fita.</summary>
         public double[] FrameTimes { get { lock (frames) return frames.ToArray(); } } public static string FrameFile(string dir, double t) { return Path.Combine(dir, "f" + (long)Math.Round(t * 1000) + ".jpg"); }
@@ -195,14 +195,20 @@ namespace Klipa
 
         /// <summary>Muda sem recomeçar: quanto tempo guardar e os volumes. Assim a fita que já existe não se perde.</summary>
         public void Tune(double minutes, double sysGain, double micGain, bool split, double limit) { o.MatchLimit = limit; if (split != o.Split || sysGain != o.SysGain || micGain != o.MicGain) Note("som", split ? 1 : 0, sysGain, micGain); o.Split = split; o.Minutes = minutes; o.SysGain = sysGain; o.MicGain = micGain; }
-        public Recorder(RecordOptions opt) { o = opt; dir = Path.Combine(o.Buffer, "sessao-" + Process.GetCurrentProcess().Id + "-" + Guid.NewGuid().ToString("N").Substring(0, 5)); Directory.CreateDirectory(dir); if (o.Match != null) { Started = DateTime.Now; Note("jogo|" + o.Match.Replace('|', ' ')); Note("inicio", Started.Ticks); Note("som", o.Split ? 1 : 0, o.SysGain, o.MicGain); } th = new Thread(Run); th.IsBackground = true; th.Priority = ThreadPriority.AboveNormal; th.Start(); }
+        public Recorder(RecordOptions opt) { o = opt; Pid = o.Pid; dir = Path.Combine(o.Buffer, "sessao-" + Process.GetCurrentProcess().Id + "-" + Guid.NewGuid().ToString("N").Substring(0, 5)); Directory.CreateDirectory(dir); if (o.Match != null) { Started = DateTime.Now; Note("jogo|" + o.Match.Replace('|', ' ')); Note("inicio", Started.Ticks); Note("som", o.Split ? 1 : 0, o.SysGain, o.MicGain); } th = new Thread(Run); th.IsBackground = true; th.Priority = ThreadPriority.AboveNormal; th.Start(); }
         double end = -1; /// <summary>O jogo fechou: nada mais é capturado, mas o que já está na fita ainda pode ser salvo.</summary>
         public bool Frozen { get { return end >= 0; } } public void Freeze() { if (end >= 0) return; end = Now; quit = true; }
         public double Now { get { return end >= 0 ? end : (Stopwatch.GetTimestamp() - t0) / (double)Stopwatch.Frequency; } }
         double FromQpc(long q100) { return q100 / 1e7 - t0 / (double)Stopwatch.Frequency; }
         public double Available { get { lock (segs) return segs.Count == 0 ? 0 : Math.Min(Now - segs[0].Start, o.Minutes * 60); } }
-        public float SysLevel { get { return cs == null ? 0 : cs.Level; } } public float MicLevel { get { return cm == null ? 0 : cm.Level; } }
+        public float SysLevel { get { return Math.Max(cs == null ? 0 : cs.Level, co == null ? 0 : co.Level); } } public float MicLevel { get { return cm == null ? 0 : cm.Level; } }
         public bool MicFailed { get { return cm != null && cm.Error != null; } }
+
+        // ---------------- momentos ----------------
+        readonly List<double> marks = new List<double>(); /// <summary>Os momentos marcados, no relógio da gravação.</summary>
+        public double[] Marks { get { lock (marks) return marks.ToArray(); } }
+        /// <summary>Guarda o instante de agora. Dois apertos seguidos valem um. Devolve quantos já são.</summary>
+        public int Mark() { double t = Now; lock (marks) { if (Running && end < 0 && (marks.Count == 0 || t - marks[marks.Count - 1] > 1.5)) { marks.Add(t); Note("marca", t); } return marks.Count; } }
 
         // ---------------- a partida inteira ----------------
         const string Ficha = "partida.txt"; readonly object noting = new object(); double matchEnd = -1; public DateTime Started; static readonly System.Globalization.CultureInfo Inv = System.Globalization.CultureInfo.InvariantCulture;
@@ -222,12 +228,12 @@ namespace Klipa
         {
             dir = d; o = new RecordOptions { Match = "Jogo" }; opened = true; Started = Directory.GetCreationTime(d); Func<string, double> n = x => double.Parse(x, System.Globalization.NumberStyles.Float, Inv);
             foreach (string l in File.ReadAllLines(Path.Combine(d, Ficha), System.Text.Encoding.UTF8)) try // a última linha pode ter ficado pela metade
-                { string[] p = l.Split('|'); if (p[0] == "jogo" && p[1].Trim() != "") o.Match = p[1]; else if (p[0] == "inicio") Started = new DateTime((long)n(p[1])); else if (p[0] == "som") { o.Split = p[1] == "1"; o.SysGain = n(p[2]); o.MicGain = n(p[3]); } else if (p[0] == "fim") matchEnd = n(p[1]); else if (p[0] == "v") { Seg s = new Seg { File = Path.Combine(d, Path.GetFileName(p[1])), Start = n(p[2]), End = n(p[3]) }; o.Hevc = p[4] == "1"; if (File.Exists(s.File)) { s.Size = new FileInfo(s.File).Length; s.Ready.Set(); segs.Add(s); } } }
+                { string[] p = l.Split('|'); if (p[0] == "jogo" && p[1].Trim() != "") o.Match = p[1]; else if (p[0] == "inicio") Started = new DateTime((long)n(p[1])); else if (p[0] == "som") { o.Split = p[1] == "1"; o.SysGain = n(p[2]); o.MicGain = n(p[3]); } else if (p[0] == "fim") matchEnd = n(p[1]); else if (p[0] == "marca") marks.Add(n(p[1])); else if (p[0] == "v") { Seg s = new Seg { File = Path.Combine(d, Path.GetFileName(p[1])), Start = n(p[2]), End = n(p[3]) }; o.Hevc = p[4] == "1"; if (File.Exists(s.File)) { s.Size = new FileInfo(s.File).Length; s.Ready.Set(); segs.Add(s); } } }
                 catch (Exception e) { if (!(e is FormatException || e is IndexOutOfRangeException || e is OverflowException || e is ArgumentException)) throw; Log.Write("linha da ficha: " + l); }
-            segs.Sort((a, b) => a.Start.CompareTo(b.Start)); end = segs.Count > 0 ? segs[segs.Count - 1].End : 0; if (matchEnd < 0 || matchEnd > end) matchEnd = end; if (Directory.GetFiles(d, "s*.*").Length > 0) sys = new PcmStore(d, "s"); if (Directory.GetFiles(d, "m*.*").Length > 0) mic = new PcmStore(d, "m");
+            segs.Sort((a, b) => a.Start.CompareTo(b.Start)); end = segs.Count > 0 ? segs[segs.Count - 1].End : 0; if (matchEnd < 0 || matchEnd > end) matchEnd = end; if (Directory.GetFiles(d, "s*.*").Length > 0) sys = new PcmStore(d, "s"); if (Directory.GetFiles(d, "o*.*").Length > 0) oth = new PcmStore(d, "o"); if (Directory.GetFiles(d, "m*.*").Length > 0) mic = new PcmStore(d, "m");
         }
         readonly bool opened; /// <summary>Tamanho da imagem, mais o som como fica no arquivo pronto.</summary>
-        public double Bytes { get { lock (segs) return segs.Sum(s => s.Size) + MatchFor * 56000; } }
+        public double Bytes { get { lock (segs) return segs.Sum(s => s.Size) + MatchFor * (oth != null ? 72000 : 56000); } }
         /// <summary>Se não cabe inteira no disco, saem os pedaços do começo.</summary>
         public void Fit(double room) { while (segs.Count > 1 && Bytes > room) segs.RemoveAt(0); }
         public string SaveMatch(string folder) { if (segs.Count == 0) throw new Exception("A partida não tem nada gravado."); o.Folder = folder; return Save(segs[0].Start, matchEnd, "Partida", Started.AddSeconds(segs[0].Start)); }
@@ -236,7 +242,7 @@ namespace Klipa
         {
             double low = now - o.Minutes * 60 - 2, keep = -1; lock (segs)
             {
-                double audio = ((sys != null ? 120000 : 0) + (mic != null ? 60000 : 0)), size = segs.Sum(s => s.Size + audio * SegLen), free = Partidas.Free(dir), most = o.MatchLimit * 1024 * 1024 * 1024, spare = 8.0 * 1024 * 1024 * 1024, there = o.Folder == null || Partidas.SameDisk(dir, o.Folder) ? double.MaxValue : Partidas.Free(o.Folder); bool same = there == double.MaxValue;
+                double audio = ((sys != null ? 120000 : 0) + (oth != null ? 120000 : 0) + (mic != null ? 60000 : 0)), size = segs.Sum(s => s.Size + audio * SegLen), free = Partidas.Free(dir), most = o.MatchLimit * 1024 * 1024 * 1024, spare = 8.0 * 1024 * 1024 * 1024, there = o.Folder == null || Partidas.SameDisk(dir, o.Folder) ? double.MaxValue : Partidas.Free(o.Folder); bool same = there == double.MaxValue;
                 foreach (Seg s in segs) { if (size <= most && free - spare >= (same ? size : 0) && there - spare >= size || s.End <= 0 || s.End >= low) break; keep = s.End + .01; size -= s.Size + audio * SegLen; free += s.Size; }
             }
             return keep;
@@ -260,7 +266,11 @@ namespace Klipa
                 sg = new ScreenGrabber(o.Adapter, o.Output, o.Cursor); int dw = sg.W, dh = sg.H; if (sg.Rot % 2 == 1 && dw > dh) { int x = dw; dw = dh; dh = x; } double k = o.Height > 0 && Math.Min(dw, dh) > o.Height ? (double)o.Height / Math.Min(dw, dh) : 1; if (!o.Hevc) k = Math.Min(k, 4096.0 / Math.Max(dw, dh)); W = (int)(dw * k / 2) * 2; H = (int)(dh * k / 2) * 2;
                 if (o.Frames) small = sg.Gpu.Create(256, 144, Gpu.BGRA, true, false);
                 EncoderName = MF.HardwareEncoder(o.Hevc ? G.HEVC : G.H264); if (EncoderName == null) throw new Exception("Esta placa de vídeo não tem gravação por hardware. Sem isso a gravação contínua pesaria demais.");
-                if (Ensaio) { sys = new PcmStore(dir, "s"); mic = new PcmStore(dir, "m"); double done = -1; PcmStore s1 = sys, m1 = mic; fake = new Timer(delegate { lock (s1) { double now = Now; if (done < 0) done = now; int many = (int)((now - done) * 48000); if (many < 480) return; float[] a = new float[many * 2], b = new float[many * 2]; for (int i = 0; i < many; i++) { double t = done + i / 48000.0; a[i * 2] = a[i * 2 + 1] = (float)(0.3 * Math.Sin(2 * Math.PI * 440 * t)); b[i * 2] = b[i * 2 + 1] = (float)(0.3 * Math.Sin(2 * Math.PI * 1200 * t)); } try { s1.Write(a, many, done); m1.Write(b, many, done); } catch (IOException) { } done += many / 48000.0; } }, null, 0, 50); }
+                if (Ensaio) { sys = new PcmStore(dir, "s"); if (o.Pid != 0) oth = new PcmStore(dir, "o"); mic = new PcmStore(dir, "m"); double done = -1; PcmStore s1 = sys, m1 = mic, o1 = oth; fake = new Timer(delegate { lock (s1) { double now = Now; if (done < 0) done = now; int many = (int)((now - done) * 48000); if (many < 480) return; float[] a = new float[many * 2], b = new float[many * 2], c = new float[many * 2]; for (int i = 0; i < many; i++) { double t = done + i / 48000.0; a[i * 2] = a[i * 2 + 1] = (float)(0.3 * Math.Sin(2 * Math.PI * 440 * t)); b[i * 2] = b[i * 2 + 1] = (float)(0.3 * Math.Sin(2 * Math.PI * 1200 * t)); c[i * 2] = c[i * 2 + 1] = (float)(0.2 * Math.Sin(2 * Math.PI * 2500 * t)); } try { s1.Write(a, many, done); m1.Write(b, many, done); if (o1 != null) o1.Write(c, many, done); } catch (IOException) { } done += many / 48000.0; } }, null, 0, 50); }
+                else if (o.System_ && o.Pid != 0 && o.SysId == null && SomDe.Works)
+                { // o jogo de um lado, o resto do PC do outro: chamada, música e navegador não se misturam com ele
+                    sys = new PcmStore(dir, "s"); cs = new AudioCapture(() => Pid, false, (d, c, q) => sys.Write(d, c, FromQpc(q))); if (o.Others) { oth = new PcmStore(dir, "o"); co = new AudioCapture(() => Pid, true, (d, c, q) => oth.Write(d, c, FromQpc(q))); }
+                }
                 else if (o.System_) { sys = new PcmStore(dir, "s"); cs = new AudioCapture(true, o.SysId, (d, c, q) => sys.Write(d, c, FromQpc(q))); }
                 if (o.Mic && !Ensaio) { mic = new PcmStore(dir, "m"); cm = new AudioCapture(false, o.MicId, (d, c, q) => mic.Write(d, c, FromQpc(q))); }
                 seg = new Seg { File = Path.Combine(dir, "v" + n++ + ".mp4") }; try { cur = NewEncoder(sg.Gpu, seg.File); } catch (Exception e) { if (!o.Hevc || Math.Max(W, H) > 4096) throw; Log.Write("HEVC não abriu, gravando em H.264", e); o.Hevc = false; cur = NewEncoder(sg.Gpu, seg.File); } seg.Start = Now; lock (segs) segs.Add(seg); Running = true; Raise();
@@ -283,7 +293,7 @@ namespace Klipa
             catch (Exception e) { Log.Write("gravação", e); Error = e.Message; }
             Running = false;
             if (cur != null && seg != null) { seg.End = Now; try { cur.Finish(); } catch (Exception e) { seg.Bad = true; Log.Write("fechar pedaço", e); } cur.Dispose(); Note(seg); seg.Ready.Set(); }
-            if (prep != null) { prep.Wait(); if (nextEnc != null) nextEnc.Dispose(); } if (cs != null) cs.Dispose(); if (cm != null) cm.Dispose(); if (sys != null) sys.Dispose(); if (mic != null) mic.Dispose(); wasCut.Set();
+            if (prep != null) { prep.Wait(); if (nextEnc != null) nextEnc.Dispose(); } if (cs != null) cs.Dispose(); if (co != null) co.Dispose(); if (cm != null) cm.Dispose(); if (sys != null) sys.Dispose(); if (oth != null) oth.Dispose(); if (mic != null) mic.Dispose(); wasCut.Set();
             for (int i = 0; i < 600 && Thread.VolatileRead(ref closing) > 0; i++) Thread.Sleep(10); if (small != null) small.Dispose(); if (sg != null) sg.Dispose(); Raise();
         }
         /// <summary>Miniaturas da fita: pede a cópia num quadro e só lê alguns quadros depois, para nunca esperar pela placa.</summary>
@@ -305,7 +315,7 @@ namespace Klipa
         void Prune(double now)
         {
             if (Thread.VolatileRead(ref saving) > 0) return; double tape = now - o.Minutes * 60 - 2, keep = o.Match != null ? Room(now) : tape; if (ManualFrom >= 0) { keep = Math.Min(keep, ManualFrom - 2); tape = Math.Min(tape, ManualFrom - 2); }
-            lock (segs) while (segs.Count > 1 && segs[0].End > 0 && segs[0].End < keep && segs[0].Ready.WaitOne(0)) { try { File.Delete(segs[0].File); } catch (IOException) { break; } segs.RemoveAt(0); } lock (frames) while (frames.Count > 0 && frames[0] < tape) { try { File.Delete(FrameFile(dir, frames[0])); } catch (IOException) { } frames.RemoveAt(0); } if (keep <= 5) return; if (sys != null) sys.Prune(keep - 5); if (mic != null) mic.Prune(keep - 5);
+            lock (segs) while (segs.Count > 1 && segs[0].End > 0 && segs[0].End < keep && segs[0].Ready.WaitOne(0)) { try { File.Delete(segs[0].File); } catch (IOException) { break; } segs.RemoveAt(0); } lock (frames) while (frames.Count > 0 && frames[0] < tape) { try { File.Delete(FrameFile(dir, frames[0])); } catch (IOException) { } frames.RemoveAt(0); } if (keep <= 5) return; if (sys != null) sys.Prune(keep - 5); if (oth != null) oth.Prune(keep - 5); if (mic != null) mic.Prune(keep - 5);
         }
 
         /// <summary>Salva os últimos segundos num MP4 e devolve o caminho. Chame fora da thread da janela.</summary>
@@ -324,14 +334,18 @@ namespace Klipa
                 if (Running) { wasCut.Reset(); cut = true; wasCut.WaitOne(5000); }
                 List<Seg> use; lock (segs) use = segs.Where(s => s.End > 0 && s.End > from && s.Start < to).ToList(); foreach (Seg s in use) s.Ready.WaitOne(10000); use = use.Where(s => !s.Bad && File.Exists(s.File)).ToList(); if (use.Count == 0) throw new Exception("Ainda não há nada gravado para salvar.");
                 Directory.CreateDirectory(o.Folder); string name = Path.Combine(o.Folder, label + " " + (when ?? DateTime.Now).ToString("yyyy-MM-dd HH-mm-ss")); string fin = name + ".mp4"; for (int i = 2; File.Exists(fin); i++) fin = name + " (" + i + ").mp4"; string tmp = Path.Combine(o.Folder, "." + Path.GetFileNameWithoutExtension(fin) + ".salvando.mp4");
-                try { Join(use, from, to, tmp); if (o.Split) try { Trilhas.Mark(tmp, Trilhas.Jogo, Trilhas.Voz); } catch (Exception e) { Log.Write("nomear faixas", e); } File.Move(tmp, fin); } finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch (IOException) { } } return fin;
+                try { List<Faixa> l = Lanes(); double zero = Join(use, from, to, tmp, l); if (o.Split && l.Count > 1) try { Trilhas.Mark(tmp, l.Select(x => x.Name).ToArray()); } catch (Exception e) { Log.Write("nomear faixas", e); } try { Marcas.Write(tmp, Marks.Where(x => x < to - .5).Select(x => x - zero)); } catch (Exception e) { Log.Write("momentos do clipe", e); } File.Move(tmp, fin); } finally { try { if (File.Exists(tmp)) File.Delete(tmp); } catch (IOException) { } } return fin;
             }
-            finally { if (sys != null) sys.Forget(); if (mic != null) mic.Forget(); Interlocked.Decrement(ref saving); }
+            finally { if (sys != null) sys.Forget(); if (oth != null) oth.Forget(); if (mic != null) mic.Forget(); Interlocked.Decrement(ref saving); }
         }
 
-        void Join(List<Seg> use, double from, double to, string path)
+        /// <summary>Um som da gravação e como ele entra no clipe.</summary>
+        sealed class Faixa { public string Name; public PcmStore Store; public Func<double> Gain; public int Kbps; }
+        /* cada uma com a sua taxa: é por ela que o Klipa sabe qual é qual depois */ List<Faixa> Lanes() { return new[] { new Faixa { Name = Trilhas.Jogo, Store = sys, Gain = () => o.SysGain, Kbps = 160 }, new Faixa { Name = Trilhas.Programas, Store = oth, Gain = () => o.SysGain, Kbps = 128 }, new Faixa { Name = Trilhas.Voz, Store = mic, Gain = () => o.MicGain, Kbps = 96 } }.Where(x => x.Store != null).ToList(); }
+        /// <summary>Devolve em que instante da gravação o clipe começa.</summary>
+        double Join(List<Seg> use, double from, double to, string path, List<Faixa> lanes)
         {
-            Com.InitThread(); IntPtr w = IntPtr.Zero; int vs = -1, au = -1; double origin = -1; long aPos = 0; bool sound = sys != null || mic != null, split = o.Split && sys != null && mic != null; int[] own = null; float[] m = new float[4800 * 2]; byte[] pcm = new byte[4800 * 4]; double lastEnd = 0;
+            Com.InitThread(); IntPtr w = IntPtr.Zero; int vs = -1, au = -1; double origin = -1; long aPos = 0; bool sound = lanes.Count > 0, split = o.Split && lanes.Count > 1; int[] own = null; float[] m = new float[4800 * 2]; byte[] pcm = new byte[4800 * 4]; double lastEnd = 0;
             try
             {
                 Stopwatch pace = new Stopwatch(); foreach (Seg s in use)
@@ -346,7 +360,7 @@ namespace Klipa
                             if (w == IntPtr.Zero)
                             {
                                 IntPtr a = MF.Attributes(); MF.Set(a, G.NoThrottle, 1u); hr = Native.MFCreateSinkWriterFromURL(path, IntPtr.Zero, a, out w); Com.Release(ref a); Com.Check(hr, "Criar o clipe"); int id; Com.Check(Com.Call(w, 3, (void*)t, &id), "Vídeo"); vs = id; Com.Check(Com.Call(w, 4, Com.N(vs), (void*)t, null), "Vídeo");
-                                if (sound) { IntPtr x = Encoder.AudioOut(G.AAC, 192); hr = Com.Call(w, 3, (void*)x, &id); Com.Release(ref x); Com.Check(hr, "Som"); au = id; x = MF.AudioType(G.PCM, 48000, 2, 16); hr = Com.Call(w, 4, Com.N(au), (void*)x, null); Com.Release(ref x); Com.Check(hr, "Som"); if (split) { own = new int[2]; for (int k = 0; k < 2; k++) { x = Encoder.AudioOut(G.AAC, k == 0 ? 160 : 96); hr = Com.Call(w, 3, (void*)x, &id); Com.Release(ref x); Com.Check(hr, "Faixas de som"); own[k] = id; x = MF.AudioType(G.PCM, 48000, 2, 16); hr = Com.Call(w, 4, Com.N(id), (void*)x, null); Com.Release(ref x); Com.Check(hr, "Faixas de som"); } } } Com.Check(Com.Call(w, 5), "Começar");
+                                if (sound) { IntPtr x = Encoder.AudioOut(G.AAC, 192); hr = Com.Call(w, 3, (void*)x, &id); Com.Release(ref x); Com.Check(hr, "Som"); au = id; x = MF.AudioType(G.PCM, 48000, 2, 16); hr = Com.Call(w, 4, Com.N(au), (void*)x, null); Com.Release(ref x); Com.Check(hr, "Som"); if (split) { own = new int[lanes.Count]; for (int k = 0; k < own.Length; k++) { x = Encoder.AudioOut(G.AAC, lanes[k].Kbps); hr = Com.Call(w, 3, (void*)x, &id); Com.Release(ref x); Com.Check(hr, "Faixas de som"); own[k] = id; x = MF.AudioType(G.PCM, 48000, 2, 16); hr = Com.Call(w, 4, Com.N(id), (void*)x, null); Com.Release(ref x); Com.Check(hr, "Faixas de som"); } } } Com.Check(Com.Call(w, 5), "Começar");
                             }
                         }
                         finally { Com.Release(ref t); }
@@ -358,12 +372,12 @@ namespace Klipa
                                 if (key) { for (int j = 0; j < gop.Count; j++) { IntPtr q = gop[j]; Com.Release(ref q); } gop.Clear(); times.Clear(); } gop.Add(sm); times.Add(ts); if (at < from) continue;
                                 origin = s.Start + times[0] / 1e7; for (int j = 0; j < gop.Count; j++) { IntPtr q = gop[j]; WriteV(w, vs, q, s.Start + times[j] / 1e7 - origin); Com.Release(ref q); } gop.Clear(); times.Clear(); continue;
                             }
-                            if (at > to + 0.05) { Com.Release(ref sm); break; } WriteV(w, vs, sm, at - origin); lastEnd = at - origin; Com.Release(ref sm); if (sound) while (aPos / 48000.0 < lastEnd) Sound(w, au, own, origin, ref aPos, m, pcm, 4800);
+                            if (at > to + 0.05) { Com.Release(ref sm); break; } WriteV(w, vs, sm, at - origin); lastEnd = at - origin; Com.Release(ref sm); if (sound) while (aPos / 48000.0 < lastEnd) Sound(w, au, own, lanes, origin, ref aPos, m, pcm, 4800);
                         }
                     }
                     finally { foreach (IntPtr g in gop) { IntPtr q = g; Com.Release(ref q); } Com.Release(ref r); }
                 }
-                if (w == IntPtr.Zero || origin < 0) throw new Exception("Ainda não há nada gravado para salvar."); Com.Check(Com.Call(w, 11), "Fechar o clipe");
+                if (w == IntPtr.Zero || origin < 0) throw new Exception("Ainda não há nada gravado para salvar."); Com.Check(Com.Call(w, 11), "Fechar o clipe"); return origin;
             }
             finally { Com.Release(ref w); }
         }
@@ -392,11 +406,11 @@ namespace Klipa
         static void WriteV(IntPtr w, int vs, IntPtr s, double t) { Com.Call(s, 36, (void*)(long)Math.Round(Math.Max(0, t) * 1e7)); MF.Delete(s, G.DecodeTime); Com.Check(Com.Call(w, 6, Com.N(vs), (void*)s), "Copiar vídeo"); }
         /// <summary>Só nos testes: um tom no lugar do som do PC e outro no lugar da voz, sem abrir o microfone de ninguém.</summary>
         internal static bool Ensaio; Timer fake; float[] one = new float[0];
-        /// <param name="own">faixas só do jogo e só da voz, ou null se o clipe leva apenas tudo junto</param>
-        void Sound(IntPtr w, int au, int[] own, double origin, ref long pos, float[] m, byte[] pcm, int n)
+        /// <param name="own">uma faixa para cada som, ou null se o clipe leva apenas tudo junto</param>
+        void Sound(IntPtr w, int au, int[] own, List<Faixa> lanes, double origin, ref long pos, float[] m, byte[] pcm, int n)
         {
-            Array.Clear(m, 0, m.Length); long at = (long)(origin * 48000) + pos, start = pos; if (own == null) { if (sys != null) sys.Mix(at, m, n, (float)o.SysGain); if (mic != null) mic.Mix(at, m, n, (float)o.MicGain); }
-            else { if (one.Length < n * 2) one = new float[n * 2]; for (int k = 0; k < 2; k++) { Array.Clear(one, 0, one.Length); if (k == 0) sys.Mix(at, one, n, (float)o.SysGain); else mic.Mix(at, one, n, (float)o.MicGain); for (int i = 0; i < n * 2; i++) m[i] += one[i]; Put(w, own[k], one, pcm, start, n); } }
+            Array.Clear(m, 0, m.Length); long at = (long)(origin * 48000) + pos, start = pos; if (own == null) foreach (Faixa f in lanes) f.Store.Mix(at, m, n, (float)f.Gain());
+            else { if (one.Length < n * 2) one = new float[n * 2]; for (int k = 0; k < own.Length; k++) { Array.Clear(one, 0, one.Length); lanes[k].Store.Mix(at, one, n, (float)lanes[k].Gain()); for (int i = 0; i < n * 2; i++) m[i] += one[i]; Put(w, own[k], one, pcm, start, n); } }
             Put(w, au, m, pcm, start, n); pos += n;
         }
         static void Put(IntPtr w, int au, float[] m, byte[] pcm, long pos, int n)

@@ -51,7 +51,7 @@ namespace Klipa
 
         void Fill()
         {
-            if (view != null && shown != null) at[shown] = view.VerticalOffset; lines.Clear(); StackPanel s = new StackPanel(); string key = find != "" ? null : type ?? "";
+            if (view != null && shown != null) at[shown] = view.VerticalOffset; last = null; lines.Clear(); StackPanel s = new StackPanel(); string key = find != "" ? null : type ?? "";
             if (find != "") { List<int> hit = Sons.Find(find); if (hit.Count == 0) { TextBlock none = U.T("Nenhum som com esse nome", 13, "Mut"); none.Margin = new Thickness(2, 6, 0, 0); s.Children.Add(none); } else s.Children.Add(List(hit)); }
             else if (type == null) s.Children.Add(Types());
             else
@@ -61,6 +61,7 @@ namespace Klipa
             view = (ScrollViewer)U.Scroll(s); body.Child = view; shown = key; double y; if (key != null && at.TryGetValue(key, out y) && y > 0) { ScrollViewer v = view; v.Loaded += delegate { v.ScrollToVerticalOffset(y); }; } Mark();
         }
 
+        WrapPanel last;
         FrameworkElement Types()
         {
             WrapPanel w = new WrapPanel(); foreach (string t in Sons.Types)
@@ -70,14 +71,20 @@ namespace Klipa
             } return w;
         }
 
-        FrameworkElement List(List<int> l) { WrapPanel w = new WrapPanel(); foreach (int i in l) w.Children.Add(One(i)); w.SizeChanged += (o, a) => { if (a.WidthChanged) foreach (FrameworkElement r in w.Children) r.Width = Math.Max(120, Math.Min(Row, a.NewSize.Width - 2)); }; return w; }
+        /// <summary>As linhas à vista entram na hora; as outras guardam o lugar e se completam por trás, algumas de cada vez, para a tela não parar.</summary>
+        FrameworkElement List(List<int> l)
+        {
+            WrapPanel w = new WrapPanel(); int next = 0; Action<int> some = n => { for (; n > 0 && next < l.Count; n--, next++) { FrameworkElement r = One(l[next]); r.Width = double.NaN; r.Margin = new Thickness(0); ((Border)w.Children[next]).Child = r; } };
+            foreach (int i in l) w.Children.Add(new Border { Width = Row, Height = 52, Margin = new Thickness(0, 0, 12, 0) }); some(16);
+            Action more = null; more = delegate { if (last != w || next >= l.Count) return; some(5); Mark(); Dispatcher.BeginInvoke(more, System.Windows.Threading.DispatcherPriority.Background); }; last = w; if (next < l.Count) Dispatcher.BeginInvoke(more, System.Windows.Threading.DispatcherPriority.Background);
+             w.SizeChanged += (o, a) => { if (a.WidthChanged) foreach (FrameworkElement r in w.Children) r.Width = Math.Max(120, Math.Min(Row, a.NewSize.Width - 2)); }; return w; }
 
         FrameworkElement One(int k)
         {
             Efeito e = Sons.All[k]; Grid r = new Grid { Width = Row, Height = 52, Margin = new Thickness(0, 0, 12, 0), Background = Brushes.Transparent, Cursor = Cursors.Hand }; r.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); r.ColumnDefinitions.Add(new ColumnDefinition()); r.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto });
             Button p = U.Icon("\uE768", "Ouvir", () => Hear(k)); AutomationProperties.SetName(p, "Ouvir " + e.Name); r.Children.Add(p); TextBlock n = U.T(e.Name, 13, "Text"), d = U.T(Long(e.Dur), 11, "Mut"); n.TextWrapping = TextWrapping.NoWrap; n.TextTrimming = TextTrimming.CharacterEllipsis; d.VerticalAlignment = VerticalAlignment.Center; d.Margin = new Thickness(7, 0, 0, 0);
             Onda o = new Onda(e.Wave) { Height = 16, VerticalAlignment = VerticalAlignment.Center }; Grid two = Library.Slim(o, 107); two.ColumnDefinitions.Add(new ColumnDefinition { Width = GridLength.Auto }); Grid.SetColumn(d, 1); two.Children.Add(d); two.Margin = new Thickness(0, 3, 0, 0); StackPanel t = U.V(n, two); t.VerticalAlignment = VerticalAlignment.Center; t.Margin = new Thickness(8, 0, 0, 0); Grid.SetColumn(t, 1); r.Children.Add(t);
-            Button plus = U.Icon("\uE710", "Pôr na agulha", () => { lib.StopSong(); Mark(); Library.Drop(ed, "sfx", k.ToString(), ed.Time, null); }); AutomationProperties.SetName(plus, "Pôr " + e.Name); Grid.SetColumn(plus, 2); r.Children.Add(plus);
+            Button plus = U.Icon("\uE710", "Adicionar na agulha", () => { lib.StopSong(); Mark(); Library.Drop(ed, "sfx", k.ToString(), ed.Time, null); }); AutomationProperties.SetName(plus, "Adicionar " + e.Name); Grid.SetColumn(plus, 2); r.Children.Add(plus);
             Library.Drag(r, () => "sfx|" + k, null); Point at0 = new Point(-99, -99); r.MouseLeftButtonDown += (q, a) => at0 = a.GetPosition(r); r.MouseLeftButtonUp += (q, a) => { bool still = (a.GetPosition(r) - at0).Length < 6; at0 = new Point(-99, -99); if (still) Hear(k); }; lines[k] = new Line { Play = p, Wave = o, Dur = e.Dur }; return r;
         }
         static string Long(double s) { return s < 9.95 ? s.ToString("0.0") + " s" : Math.Round(s) + " s"; }

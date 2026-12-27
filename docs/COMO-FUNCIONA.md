@@ -25,9 +25,13 @@ Instalação silenciosa: `Instalar-Klipa-Editor.exe --quieto [--pasta <pasta>]`.
 
 Legenda só quando a pessoa ficaria sem saber algo, e em poucas palavras ("Todas livres", "Sem abrir janela"). Nada de explicar como usar.
 
+Nome de botão e de menu é o que um editor profissional usaria: Remover, Aparar, Silenciar, Substituir, Aplicar a todos. Nada de "tirar", "pôr", "tudo pequeno" ou "deixar pra lá".
+
 ## Tela inicial do Editor
 
-É sempre a mesma: logo gigante e três botões no mesmo lugar. Com um projeto aberto, o primeiro botão vira "Voltar ao projeto", e o projeto é o primeiro cartão da fileira, com borda, em "Aberto agora". Ele nunca vira fundo da tela.
+`src/Inicio.cs`. O título gigante passa por trás de cinco cartões de vidro: começar com um vídeo, ou um projeto vazio em um dos quatro formatos (`MainWindow.StartWith`). Embaixo ficam os projetos e os clipes do Recorder; "Projetos" e "Clipes", no menu do alto, abrem a lista inteira com busca. Com um projeto aberto, ele aparece na barra de baixo, em "Aberto agora", e nunca vira fundo da tela.
+
+Na primeira vez, os dois programas mostram as boas-vindas (`Boasvindas`, em `src/Vidro.cs`): uma tela só, que não volta (`Settings.Welcomed`) e que se abre de novo em Ajuda, no Editor, ou em Sobre, no Recorder.
 
 ## Como o Recorder sabe que é um jogo
 
@@ -43,13 +47,19 @@ Nada é lido de dentro do jogo. Sem jogo aberto não há captura: o Windows avis
 
 ## Formato e tamanho
 
-O Recorder grava em HEVC com taxa variável quando a placa codifica e o Windows abre esse formato; senão, em H.264. Em Ajustes > Qualidade, "Formato que abre em tudo" força o H.264. O som da fita temporária é comprimido sem perda (`Aperto`, em `src/Recorder.cs`), e o do clipe sai em AAC de 192 kb/s. Com jogo e microfone ligados, o clipe leva mais duas faixas, só o jogo (160 kb/s) e só a voz (96 kb/s).
+O Recorder grava em HEVC com taxa variável quando a placa codifica e o Windows abre esse formato; senão, em H.264. Em Ajustes > Qualidade, "Formato que abre em tudo" força o H.264. O som da fita temporária é comprimido sem perda (`Aperto`, em `src/Recorder.cs`), e o do clipe sai em AAC de 192 kb/s. Quando há mais de um som, o clipe leva também uma faixa para cada: o jogo (160 kb/s), os outros programas (128 kb/s) e a voz (96 kb/s).
 
 Medido com um clipe de CS2: o HEVC ocupou cerca de 20% menos em ação e 80% menos em cena parada. Cinco minutos em 720p, 60 quadros, passaram de 269 MB de fita para cerca de 180 MB, e o clipe fica com cerca de 130 MB.
 
 ### Faixas separadas
 
-`src/Trilhas.cs` marca as faixas extras como desligadas e do mesmo grupo da principal: todo tocador toca só a mistura. O leitor do Windows lista as faixas em outra ordem, então `MediaFile.SoundStreams` casa cada uma pela taxa de som. Por isso as três taxas precisam ser diferentes. No Editor, "Separar jogo e voz" cria um clipe de som para cada.
+`src/Trilhas.cs` marca as faixas extras como desligadas e do mesmo grupo da principal: todo tocador toca só a mistura. O leitor do Windows lista as faixas em outra ordem, então `MediaFile.SoundStreams` casa cada uma pela taxa de som. Por isso as taxas precisam ser todas diferentes. No Editor, "Separar faixas de áudio" cria um clipe de som para cada.
+
+Quem separa o som do jogo do som dos outros programas é o próprio Windows (`SomDe`, em `src/Audio.cs`): uma captura só com o jogo e os programas que ele abriu, outra com todo o resto. Nada entra no jogo. Pede o Windows 10 de 2020 (versão 2004) ou mais novo. Antes dele, sem jogo aberto, ou com uma saída de som escolhida em Ajustes, o som do PC vai todo junto, como era.
+
+### Momentos
+
+Alt+F8 guarda só o instante, sem criar vídeo. Durante a partida ele vai para `partida.txt`; no vídeo pronto, para uma caixa própria no fim do MP4 (`Marcas`, em `src/Trilhas.cs`), que os outros programas pulam. Por isso os momentos continuam no arquivo se ele mudar de nome ou de pasta, e um corte leva os que estão dentro dele. Salvar um clipe durante a partida também marca. No Editor eles ficam presos ao clipe (`Marcas.On`), então andam junto quando ele é cortado, movido ou acelerado.
 
 ### A partida inteira
 
@@ -100,8 +110,8 @@ Vem desligado. Com um limite, `Clips.Trim` roda depois de cada clipe salvo e man
 ## Linha do tempo
 
 - Bolinhas (`Dots`, em `src/Timeline.cs`): uma em cada ponta do clipe, no meio da altura. No som mudam `FadeIn` e `FadeOut`; na imagem, no texto e no efeito, a duração da entrada e da saída, e criam um fade se não houver animação. Vídeo com a onda à vista tem as duas. Aparecem no clipe escolhido ou debaixo do ponteiro, em clipes com 68 pontos de largura ou mais. Onde há transição não há bolinha de imagem, porque a transição toma o lugar da animação.
-- Grudar nos cortes (`Settings.Stick`, tecla N): a agulha gruda a 7 pontos de corte, marcador, começo e fim (`Needled`), e o que é arrastado, a 9 (`Snap`). Clipe com menos de 24 pontos na tela não puxa a agulha. Ctrl segurado solta. Não confundir com o ímã da faixa principal (`Project.Magnet`), que fecha os buracos.
-- Tipo de linha do tempo (`Settings.Rows`): 0 vídeo maior, cada tipo com a sua altura; 1 tudo igual, com 60; 2 tudo pequeno, com 28 e sem a onda embaixo do vídeo. Pelo botão ao lado do zoom ou pelo botão direito no vazio.
+- Encaixe automático (`Settings.Stick`, tecla N): a agulha gruda a 7 pontos de corte, marcador, começo e fim (`Needled`), e o que é arrastado, a 9 (`Snap`). Clipe com menos de 24 pontos na tela não puxa a agulha. Ctrl segurado solta. Não confundir com a faixa principal magnética (`Project.Magnet`), que fecha os espaços.
+- Visualização das faixas (`Settings.Rows`): 0 Foco no vídeo, cada tipo com a sua altura; 1 Uniforme, todas com 60; 2 Compacta, todas com 28 e sem a onda embaixo do vídeo. O botão fica ao lado do microfone e abre o painel de `src/Visao.cs`, com as três em miniatura e as duas chaves. O botão direito no vazio só tem ações.
 - Cor das camadas (`ClipT`, `ClipE`, `ClipF`, `ClipA`, `ClipS`, em `src/Ui.cs`): texto, efeito, filtro, som e voz, todas com a mesma claridade. `L` na frente do nome é a faixa atrás dos clipes; `I`, a onda por cima. O desenho na beirada diz o que há na faixa e vira "..." com o ponteiro em cima.
 - Gota da agulha (`Head`, `OnNeedle`): pega a 11 pontos na régua e a 4 na linha. Por cima dos clipes, a borda, a bolinha e a transição têm a vez; um clique sem arrastar escolhe o clipe de baixo. As mãos (`Mao`) são desenhadas aqui, porque o Windows não tem esses ponteiros.
 
@@ -117,7 +127,9 @@ Vem desligado. Com um limite, `Clips.Trim` roda depois de cada clipe salvo e man
 
 ## Arte
 
-`Arte`, em `src/Marca.cs`, desenha o K em silhueta com a luz por trás. Prateada em repouso e acesa quando algo está ligado: fundo do Recorder, Qualidade, Cartão e instalador. Nenhuma tela usa foto do jogo como fundo.
+`Dobra`, em `src/Marca.cs`, é o K: uma fita dobrada em três chapas. `Arte` desenha a luz: feixes desfocados, prateados em repouso e laranja quando algo está gravando. Nenhuma tela usa foto do jogo como fundo.
+
+`src/Vidro.cs` tem o resto do visual: `Luzes` (a luz que anda devagar), `Vidro` (o painel), `Letreiro` (o título gigante) e o menu do alto. Há dois temas, escuro e claro, e a mesma luz passa por trás da edição, dos ajustes e das janelas; nessas telas ela fica parada. Nada é desfocado ao vivo: a luz já é desenhada macia, e o título é embaçado uma vez só, quando muda de tamanho. A luz para com a janela atrás de outra, minimizada, com as animações do Windows desligadas ou sem placa de vídeo.
 
 ## Quem fez
 
@@ -127,9 +139,9 @@ Vem desligado. Com um limite, `Clips.Trim` roda depois de cada clipe salvo e man
 
 - Regra da casa: nada brega. O que saiu por isso está em `Catalog.OldFilters` e `Catalog.OldEffects`: some da biblioteca, mas projeto antigo que usa continua igual.
 - Filtros: 178 em 12 grupos. Os 145 mais novos são receitas em `src/filtros.txt`, uma por linha (matriz de cor, curvas, tons de sombra e luz), lidas por `src/Receitas.cs` e transformadas num cubo de cor igual ao de um `.cube`. Filtro novo é uma linha. No projeto, ele é `Filter = 998` com o nome da receita em `Lut`. As origens e licenças estão em `src/filtros-licenca.txt`.
-- Efeitos: 136 em 9 grupos. Os mais novos ficam em `src/efeitos.hlsl`, cada um com uma linha `//# chave | nome | força`, e só rodam quando estão em uso, um depois do outro. O mais pesado custa 3 ms por quadro em 1080p. Efeito novo é uma função e a linha dele.
+- Efeitos: 158 em 10 grupos. Os mais novos ficam em `src/efeitos.hlsl`, cada um com uma linha `//# chave | nome | força`, e só rodam quando estão em uso, um depois do outro. O mais pesado custa 3 ms por quadro em 1080p. Efeito novo é uma função e a linha dele.
 - A biblioteca mostra um grupo por vez (`Tiles.Chips`), então a quantidade não pesa na rolagem.
-- Transições: 143, em `src/transicoes/`, uma por arquivo, vindas do gl-transitions (MIT). `ferramentas/transicoes.js` converte de GLSL para HLSL. Nome, grupo, cor e lado ficam em `Catalog`. A transição mora no clipe que entra (`Clip.Cut`) e não muda o tempo do vídeo.
+- Transições: 179. 36 foram escritas para o Klipa e ficam em `src/passagens.hlsl`: giros, câmera, zoom e montagem, com a borda espelhada, o corte no pico da velocidade e o borrão feito de várias poses da câmera. As outras 143 ficam em `src/transicoes/`, uma por arquivo, vindas do gl-transitions (MIT). `ferramentas/transicoes.js` converte de GLSL para HLSL. Nome, grupo, cor e lado ficam em `Catalog`. A transição mora no clipe que entra (`Clip.Cut`) e não muda o tempo do vídeo.
 - Textos prontos: `src/Textos.cs`, separados por uso.
 - Músicas gravadas: `musicas/*.m4a`, em domínio público, com a origem em `musicas/DE-ONDE-VIERAM.txt`. `ferramentas/musica.cs` mede, corta e iguala o volume. As outras cinco são tocadas pelo próprio programa em `src/Music.cs`.
 - Efeitos sonoros: 243 em 12 tipos. São 192 gravações em domínio público, do acervo FSD50K, em `sons/*.m4a`, com autor e endereço de cada uma em `sons/DE-ONDE-VIERAM.txt`. Os outros 51 são feitos por conta em `src/Sons.cs`, sem gravação de ninguém.
@@ -159,6 +171,7 @@ Letras: Archivo e Shrikhand, em `fontes/`, são as da casa e vão nos dois progr
 ## Código em `src/`
 
 - Motor, usado pelos dois: `Seguro`, `Gpu`, `Compositor`, `shaders.hlsl`, `Media`, `Audio`, `Player`, `Export`, `Recorder`, `Assist`, `Music`, `Sons` (e `SonsTela`, só no Editor), `Gif`, `Reverso`, `Trilhas`, `Legendas`.
-- Visual, usado pelos dois: `Ui`, `Theme.xaml`, `Marca` (letras, logo e imagem de fundo), `Rastro` (a luz do logo).
+- Visual, usado pelos dois: `Ui`, `Theme.xaml`, `Marca` (letras, logo e luz), `Vidro` (painéis, título, menu e boas-vindas).
 - Editor: `App`, `MainWindow`, `Inicio`, `Library`, `Textos`, `Samples`, `Inspector`, `Timeline`, `Preview`, `Sheets`, `Versoes`, `Importa`, `Fala`, `Ouvido`, `CapTela`.
 - Recorder: `Agente` (motor em segundo plano), `Jogos` (o que conta como jogo), `Acervo` (títulos famosos e jogos instalados), `Aviso` (o cartão no canto do jogo), `RecTela`, `RecAjustes`, `Fita`, `Clipes`, `Teclas`.
+- `Apoio`, usado pelos dois: o código Pix e o QR, desenhados no próprio computador. Sem uma chave em `Apoio.Chave`, nada disso aparece.

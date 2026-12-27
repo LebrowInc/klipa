@@ -5,6 +5,8 @@ using System.Drawing.Drawing2D;
 using System.Drawing.Imaging;
 using System.Drawing.Text;
 using System.IO;
+using System.Reflection;
+using System.Resources;
 using System.Runtime.InteropServices;
 using System.Windows.Forms;
 
@@ -39,7 +41,12 @@ namespace Klipa
         void Free() { if (dc == IntPtr.Zero) return; SelectObject(dc, old); DeleteObject(hb); DeleteDC(dc); dc = IntPtr.Zero; }
 
         /// <summary>Letra de dentro do programa, sem instalar nada no Windows. A memória precisa ficar presa enquanto a letra existir.</summary>
-        sealed class Face : IDisposable { readonly PrivateFontCollection c = new PrivateFontCollection(); readonly GCHandle h; public Face(string file) { byte[] b = Rastro.Fonte(file); h = GCHandle.Alloc(b, GCHandleType.Pinned); c.AddMemoryFont(h.AddrOfPinnedObject(), b.Length); } public FontFamily Family { get { return c.Families[0]; } } public FontStyle Style { get { foreach (FontStyle s in new[] { FontStyle.Regular, FontStyle.Bold }) if (Family.IsStyleAvailable(s)) return s; return FontStyle.Italic; } } public void Dispose() { c.Dispose(); h.Free(); } }
+        /// <summary>Arquivo de letra que vai dentro do programa.</summary>
+        public static byte[] Fonte(string file)
+        {
+            Assembly a = Assembly.GetExecutingAssembly(); using (Stream s = a.GetManifestResourceStream(a.GetName().Name + ".g.resources")) using (ResourceReader r = new ResourceReader(s)) foreach (System.Collections.DictionaryEntry e in r) if ((string)e.Key == "fontes/" + file) { Stream f = (Stream)e.Value; byte[] b = new byte[f.Length]; int n = 0, g; while (n < b.Length && (g = f.Read(b, n, b.Length - n)) > 0) n += g; return b; } return null;
+        }
+        sealed class Face : IDisposable { readonly PrivateFontCollection c = new PrivateFontCollection(); readonly GCHandle h; public Face(string file) { byte[] b = Fonte(file); h = GCHandle.Alloc(b, GCHandleType.Pinned); c.AddMemoryFont(h.AddrOfPinnedObject(), b.Length); } public FontFamily Family { get { return c.Families[0]; } } public FontStyle Style { get { foreach (FontStyle s in new[] { FontStyle.Regular, FontStyle.Bold }) if (Family.IsStyleAvailable(s)) return s; return FontStyle.Italic; } } public void Dispose() { c.Dispose(); h.Free(); } }
         /// <summary>Linha de texto; y é a linha de base.</summary>
         static GraphicsPath Line(Graphics g, Face f, string s, float size, float x, float y) { float w; return Line(g, f, s, size, x, y, out w); }
         static GraphicsPath Line(Graphics g, Face f, string s, float size, float x, float y, out float width)
@@ -60,7 +67,7 @@ namespace Klipa
                     g.SmoothingMode = SmoothingMode.AntiAlias; g.PixelOffsetMode = PixelOffsetMode.HighQuality; g.InterpolationMode = InterpolationMode.HighQualityBicubic; g.ScaleTransform(s, s); g.TranslateTransform(Edge, Edge); for (int i = 12; i > 0; i -= 2) using (GraphicsPath r = Round(new RectangleF(-i, -i + 4, wide + i * 2, High + i * 2 - 2), 12 + i)) using (Brush z = new SolidBrush(Color.FromArgb(13, 0, 0, 0))) g.FillPath(z, r);
                     using (GraphicsPath r = Round(new RectangleF(0, 0, wide, High), 12)) using (Brush z = new SolidBrush(Color.FromArgb(246, 14, 14, 14))) g.FillPath(z, r); using (GraphicsPath r = Round(new RectangleF(.5f, .5f, wide - 1, High - 1), 11.5f)) using (Pen z = new Pen(Color.FromArgb(34, 255, 255, 255), 1)) g.DrawPath(z, r);
                     if (pic != null) { RectangleF at = new RectangleF(9, 9, 96, 54); using (GraphicsPath r = Round(at, 6)) using (TextureBrush z = new TextureBrush(pic, WrapMode.Clamp)) { float f = Math.Max(at.Width / pic.Width, at.Height / pic.Height); z.TranslateTransform(at.X + (at.Width - pic.Width * f) / 2, at.Y + (at.Height - pic.Height * f) / 2); z.ScaleTransform(f, f); g.FillPath(z, r); } }
-                    else using (Face mark = new Face("shrikhand-regular.ttf")) using (GraphicsPath r = Round(new RectangleF(14, 14, 44, 44), 10)) using (Brush z = new SolidBrush(Color.FromArgb(255, 61, 18))) using (Brush cream = new SolidBrush(Color.FromArgb(255, 244, 230))) using (GraphicsPath l = Line(g, mark, "k", 39.6f, 14 + 9.7f, 14 + 34.8f)) { g.FillPath(z, r); g.FillPath(cream, l); }
+                    else using (GraphicsPath r = Round(new RectangleF(14, 14, 44, 44), 11)) using (Brush z = new SolidBrush(Color.FromArgb(255, 61, 18))) using (Brush avesso = new SolidBrush(Color.FromArgb(255, 179, 160))) { /* o K dobrado, o mesmo do ícone */ g.FillPath(z, r); float u = 26 / 90f, x = 14 + (44 - 89 * u) / 2, y = 14 + 9; Func<float[], PointF[]> chapa = p => { PointF[] o = new PointF[p.Length / 2]; for (int i = 0; i < o.Length; i++) o[i] = new PointF(x + p[2 * i] * u, y + p[2 * i + 1] * u); return o; }; g.FillPolygon(avesso, chapa(new float[] { 28, 45, 64, 45, 89, 90, 53, 90 })); g.FillPolygon(Brushes.White, chapa(new float[] { 0, 0, 30, 0, 30, 90, 0, 90 })); g.FillPolygon(Brushes.White, chapa(new float[] { 53, 0, 89, 0, 64, 45, 28, 45 })); }
                     if (c.Dot) using (Brush z = new SolidBrush(Color.FromArgb(240, 84, 72))) g.FillEllipse(z, left, 21.5f, 10, 10); using (GraphicsPath l = Line(g, big, c.Title, 17, left + dot, 32)) g.FillPath(white, l);
                     float xx = left; foreach (string x in caps) { float w; using (GraphicsPath l = Line(g, txt, x, 12.5f, xx + 7, 52, out w)) using (GraphicsPath r = Round(new RectangleF(xx, 39, w + 14, 19), 5)) using (Brush z = new SolidBrush(Color.FromArgb(44, 255, 255, 255))) { g.FillPath(z, r); g.FillPath(white, l); } xx += w + 14 + 4; } if (caps.Length > 0) xx += 4; if (sub != "") using (GraphicsPath l = Line(g, txt, sub, 13.5f, xx, 52.5f)) g.FillPath(soft, l);
                 }

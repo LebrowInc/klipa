@@ -1,4 +1,4 @@
-// O visual do Klipa, usado pelos dois programas e pelo instalador: letras, logo com rastro, título gigante, fundo com imagem e capas dos vídeos.
+// O visual do Klipa, usado pelos dois programas e pelo instalador: letras, o K dobrado, a luz do fundo, título, fundo com imagem e capas dos vídeos.
 using System;
 using System.Collections.Generic;
 using System.Globalization;
@@ -38,20 +38,20 @@ namespace Klipa
 
         /// <summary>A larga só existe em preto e expandida; sem pedir as duas coisas o Windows devolve a Archivo comum.</summary>
         public static Typeface Tipo(FontFamily f, FontStyle s, FontWeight w) { return f == Titulo ? new Typeface(f, s, FontWeights.Black, FontStretches.Expanded) : new Typeface(f, s, w, FontStretches.Normal); }
-        /// <summary>Texto corrido na letra larga.</summary>
-        public static TextBlock Larga(string s, double size, string color) { TextBlock t = new TextBlock { Text = s, FontFamily = Titulo, FontWeight = FontWeights.Black, FontStretch = FontStretches.Expanded, FontSize = size, TextTrimming = TextTrimming.CharacterEllipsis }; t.SetResourceReference(TextBlock.ForegroundProperty, color); return t; }
-        static FormattedText T(string s, FontFamily f, double size) { return new FormattedText(s, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Tipo(f, FontStyles.Normal, FontWeights.Normal), size, Brushes.Black, null, TextFormattingMode.Ideal, 1); }
+        /// <summary>Texto corrido de título.</summary>
+        public static TextBlock Larga(string s, double size, string color) { TextBlock t = new TextBlock { Text = s, FontFamily = Texto, FontWeight = FontWeights.SemiBold, FontSize = size, TextTrimming = TextTrimming.CharacterEllipsis }; t.SetResourceReference(TextBlock.ForegroundProperty, color); return t; }
+        static FormattedText T(string s, FontFamily f, double size, FontWeight p) { return new FormattedText(s, CultureInfo.CurrentUICulture, FlowDirection.LeftToRight, Tipo(f, FontStyles.Normal, p), size, Brushes.Black, null, TextFormattingMode.Ideal, 1); }
         /// <summary>Uma linha com o espaço entre letras escolhido. A linha de base fica em y = 0.</summary>
-        public static Geometry Linha(string s, FontFamily f, double size, double gap, out double width)
+        public static Geometry Linha(string s, FontFamily f, double size, double gap, out double width, FontWeight? peso = null)
         {
-            GeometryGroup g = new GeometryGroup { FillRule = FillRule.Nonzero }; StringInfo t = new StringInfo(s); width = 0; for (int i = 0; i < t.LengthInTextElements; i++) { FormattedText one = T(t.SubstringByTextElements(i, 1), f, size); double end = T(t.SubstringByTextElements(0, i + 1), f, size).WidthIncludingTrailingWhitespace, x = end - one.WidthIncludingTrailingWhitespace + i * gap; g.Children.Add(one.BuildGeometry(new Point(x, -one.Baseline))); width = end + i * gap; } g.Freeze(); return g;
+            FontWeight p = peso ?? FontWeights.Normal; GeometryGroup g = new GeometryGroup { FillRule = FillRule.Nonzero }; StringInfo t = new StringInfo(s); width = 0; for (int i = 0; i < t.LengthInTextElements; i++) { FormattedText one = T(t.SubstringByTextElements(i, 1), f, size, p); double end = T(t.SubstringByTextElements(0, i + 1), f, size, p).WidthIncludingTrailingWhitespace, x = end - one.WidthIncludingTrailingWhitespace + i * gap; g.Children.Add(one.BuildGeometry(new Point(x, -one.Baseline))); width = end + i * gap; } g.Freeze(); return g;
         }
     }
 
     /// <summary>Título gigante. Quebra em duas linhas, equilibra as duas e encolhe até caber.</summary>
     public sealed class Titulo : FrameworkElement
     {
-        const double Unit = 100, Gap = -4.7, Lead = .84; string text = ""; double max; readonly int lines; double used; List<Geometry> geo; readonly Dictionary<string, KeyValuePair<Geometry, double>> cache = new Dictionary<string, KeyValuePair<Geometry, double>>();
+        const double Unit = 100, Gap = -5, Lead = .92; string text = ""; double max; readonly int lines; double used; List<Geometry> geo; readonly Dictionary<string, KeyValuePair<Geometry, double>> cache = new Dictionary<string, KeyValuePair<Geometry, double>>();
         public static readonly DependencyProperty CorProperty = DependencyProperty.Register("Cor", typeof(Brush), typeof(Titulo), new FrameworkPropertyMetadata(Brushes.White, FrameworkPropertyMetadataOptions.AffectsRender));
         public Titulo(string t, double size, int maxLines = 1) { max = size; lines = maxLines; HorizontalAlignment = HorizontalAlignment.Left; SetResourceReference(CorProperty, "Text"); Text = t; }
         public string Text { get { return text; } set { if (text == value && value != "") return; text = value ?? ""; InvalidateMeasure(); InvalidateVisual(); AutomationProperties.SetName(this, text); } }
@@ -62,7 +62,7 @@ namespace Klipa
         public double OneLine = double.MaxValue;
         /// <summary>Tamanho que a letra ficou depois de caber.</summary>
         public double Used { get { return used; } }
-        KeyValuePair<Geometry, double> L(string s) { KeyValuePair<Geometry, double> r; if (cache.TryGetValue(s, out r)) return r; if (cache.Count > 60) cache.Clear(); double w; Geometry g = Letra.Linha(s, Letra.Titulo, Unit, Gap, out w); return cache[s] = new KeyValuePair<Geometry, double>(g, w); }
+        KeyValuePair<Geometry, double> L(string s) { KeyValuePair<Geometry, double> r; if (cache.TryGetValue(s, out r)) return r; if (cache.Count > 60) cache.Clear(); double w; Geometry g = Letra.Linha(s, Letra.Texto, Unit, Gap, out w, FontWeights.SemiBold); return cache[s] = new KeyValuePair<Geometry, double>(g, w); }
         /// <summary>Melhor jeito de dividir as palavras em n linhas: o que deixa a linha mais larga menor.</summary>
         string[] Split(string[] w, int n)
         {
@@ -80,64 +80,110 @@ namespace Klipa
         }
     }
 
-    /// <summary>A palavra klipa (ou outra) em creme, com o rastro vindo da borda esquerda. A letra é vetor; o rastro é uma imagem feita uma vez.</summary>
+    /// <summary>A bandeirinha de um momento marcado: um risco fino com a ponta em cima. A mesma na fita, no corte e no Editor.</summary>
+    public static class Bandeira
+    {
+        static readonly Brush shade = Shade(); static Brush Shade() { Brush b = new SolidColorBrush(Color.FromArgb(120, 0, 0, 0)); b.Freeze(); return b; } static readonly Geometry tip = Tip(); static Geometry Tip() { StreamGeometry g = new StreamGeometry(); using (StreamGeometryContext c = g.Open()) { c.BeginFigure(new Point(-1, 0), true, true); c.LineTo(new Point(13, 0), true, false); c.LineTo(new Point(9, 6), true, false); c.LineTo(new Point(13, 12), true, false); c.LineTo(new Point(-1, 12), true, false); } g.Freeze(); return g; }
+        public static void Draw(DrawingContext d, double x, double y, double h, bool lit) { x = Math.Round(x); Brush b = lit ? Brushes.White : Logo.Claro; d.DrawRectangle(shade, null, new Rect(x - 2, y, 4, h)); d.DrawRectangle(b, null, new Rect(x - 1, y, 2, h)); d.PushTransform(new TranslateTransform(x, y)); d.DrawGeometry(shade, new Pen(shade, 2), tip); d.DrawGeometry(b, null, tip); d.Pop(); }
+    }
+
+    /// <summary>O K do Klipa: uma fita dobrada em três chapas. O braço de baixo é o avesso dela, por isso é mais apagado.</summary>
+    public static class Dobra
+    {
+        public static Brush G(double ax, double ay, double bx, double by, params object[] s) { LinearGradientBrush b = new LinearGradientBrush { StartPoint = new Point(ax, ay), EndPoint = new Point(bx, by) }; for (int i = 0; i < s.Length; i += 2) b.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString((string)s[i + 1]), Convert.ToDouble(s[i]))); b.Freeze(); return b; }
+        /// <summary>O canto de cima, à esquerda, mais calmo.</summary>
+        public static Brush Canto(bool dark) { byte v = dark ? (byte)0 : (byte)244; RadialGradientBrush b = new RadialGradientBrush { Center = new Point(.24, .14), GradientOrigin = new Point(.24, .14), RadiusX = .62, RadiusY = .7 }; b.GradientStops.Add(new GradientStop(Color.FromArgb(dark ? (byte)185 : (byte)110, v, v, v), 0)); b.GradientStops.Add(new GradientStop(Color.FromArgb(dark ? (byte)120 : (byte)60, v, v, v), .5)); b.GradientStops.Add(new GradientStop(Color.FromArgb(0, v, v, v), 1)); b.Freeze(); return b; }
+        public static Brush B(string c) { Brush b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(c)); b.Freeze(); return b; }
+        // haste, braço de baixo e braço de cima, na ordem em que são pintados
+        public static readonly Brush[] Aco = { G(0, 0, 1, .5, 0, "#FFFFFF", .3, "#D6D8DD", .55, "#80838B", .7, "#C4C7CD", .86, "#55585F", 1, "#1D1E21"), G(0, 0, 1, .8, 0, "#0C0D0E", .3, "#2C2E32", .62, "#70737B", .8, "#A7AAB2", 1, "#4A4D54"), G(1, 0, .05, 1, 0, "#FFFFFF", .45, "#F1F2F4", 1, "#B4B7BF") },
+            Chapado = { B("#D3D5DA"), B("#7C8088"), B("#FFFFFF") }, Branco = { B("#FFFFFF"), B("#A8FFFFFF"), B("#FFFFFF") }, Gelo = { G(0, 0, 1, 1, 0, "#4CFFFFFF", 1, "#0CFFFFFF"), G(0, 0, 1, 1, 0, "#0AFFFFFF", 1, "#26FFFFFF"), G(1, 0, 0, 1, 0, "#6AFFFFFF", 1, "#1AFFFFFF") };
+        static Geometry P(params double[] p) { StreamGeometry g = new StreamGeometry(); using (StreamGeometryContext c = g.Open()) { c.BeginFigure(new Point(p[0], p[1]), true, true); for (int i = 2; i < p.Length; i += 2) c.LineTo(new Point(p[i], p[i + 1]), true, false); } g.Freeze(); return g; }
+        /// <summary>Largura do K para uma altura de 1.</summary>
+        public const double Largo = 89 / 90.0;
+        public static Geometry[] Chapas(double x, double y, double h) { double u = h / 90, m = y + h / 2, t = x + 28 * u, s = 25 * u, a = 36 * u; return new[] { P(x, y, x + 30 * u, y, x + 30 * u, y + h, x, y + h), P(t, m, t + a, m, t + a + s, y + h, t + s, y + h), P(t + s, y, t + s + a, y, t + a, m, t, m) }; }
+        public static void K(DrawingContext d, double x, double y, double h, Brush[] cor, Pen aro = null) { Geometry[] g = Chapas(x, y, h); for (int i = 0; i < 3; i++) d.DrawGeometry(cor[i], aro, g[i]); }
+    }
+
+    /// <summary>O nome do Klipa, com o K dobrado na frente, ou outro nome na mesma letra.</summary>
     public sealed class Logo : FrameworkElement
     {
-        public static readonly Brush Creme = Fixed("#FFF4E6"); public static readonly DependencyProperty CorProperty = DependencyProperty.Register("Cor", typeof(Brush), typeof(Logo), new FrameworkPropertyMetadata(Creme, FrameworkPropertyMetadataOptions.AffectsRender)); static Brush Fixed(string s) { Brush b = (Brush)new BrushConverter().ConvertFromString(s); b.Freeze(); return b; }
+        public static readonly Brush Claro = Brushes.White; public static readonly DependencyProperty CorProperty = DependencyProperty.Register("Cor", typeof(Brush), typeof(Logo), new FrameworkPropertyMetadata(Claro, FrameworkPropertyMetadataOptions.AffectsRender));
         /// <summary>Quem fez o Klipa. Mudou aqui, muda em tudo: telas, instalador e propriedades dos arquivos.</summary>
-        public const string Autor = "LebrowInc", Pagina = "https://github.com/LebrowInc/klipa";
-        /// <summary>O nome de quem fez, com a letra e a luz do Klipa.</summary>
-        public static Logo Assinatura() { LinearGradientBrush m = new LinearGradientBrush(Colors.Transparent, Colors.Black, new Point(0, 0), new Point(.15, 0)); m.Freeze(); return new Logo(Autor, 54, 392, 80, 64, 57, .2, 46, .5) { HorizontalAlignment = HorizontalAlignment.Left, IsHitTestVisible = false, OpacityMask = m }.Tinta(); }
-        readonly double w, h, x, y, len, k; readonly Geometry g; BitmapSource trail; double made;
+        public const string Autor = "LebrowInc", Pagina = "https://github.com/LebrowInc/klipa", Ideias = Pagina + "/issues/new?template=2-ideia.yml";
+        readonly double w, h, x, y, cap, q, at; readonly bool k; readonly Geometry g;
+        /// <param name="k">a primeira letra é o K dobrado</param><param name="cap">altura das letras altas</param><param name="x">espaço dos dois lados</param><param name="y">espaço em cima</param>
+        public Logo(string t, bool k, double cap, double x, double y, double h)
+        {
+            this.k = k; this.cap = cap; this.x = x; this.y = y; this.h = h; string s = k ? t.Substring(1) : t; double z = 0, one; if (s != "") { g = Letra.Linha(s, Letra.Titulo, 100, -4.7, out z); q = cap / -Letra.Linha("l", Letra.Titulo, 100, 0, out one).Bounds.Top; } at = k ? cap * (Dobra.Largo + .155) - (g == null ? 0 : g.Bounds.X * q) : 0; w = x * 2 + (g == null ? cap * Dobra.Largo : at + g.Bounds.Right * q); IsHitTestVisible = false; HorizontalAlignment = HorizontalAlignment.Left; VerticalAlignment = VerticalAlignment.Top; SetResourceReference(CorProperty, "Brand"); AutomationProperties.SetName(this, t);
+        }
         /// <summary>O logo pequeno do alto das janelas.</summary>
-        public static Logo Pequeno() { return new Logo("klipa", 36, 168, 60, 64, 43, .2, 30, .5) { HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, IsHitTestVisible = false }.Tinta(); } Logo Tinta() { SetResourceReference(CorProperty, "Brand"); return this; }
-        /// <summary>A luz do rastro em faixa: acesa à direita, apagada à esquerda. Barra de progresso da exportação.</summary>
-        public static readonly Brush Luz = Luz_(); static Brush Luz_() { LinearGradientBrush b = new LinearGradientBrush { StartPoint = new Point(1, 0), EndPoint = new Point(0, 0) }; string[] c = { "#E0FFC070", "#B0FF5A1E", "#66E0260C", "#008A0C04" }; double[] o = { 0, .14, .42, 1 }; for (int i = 0; i < 4; i++) b.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString(c[i]), o[i])); b.Freeze(); return b; }
-        /// <summary>O logo gigante da abertura: ocupa a largura toda da janela.</summary>
-        public static Logo Gigante() { return new Logo("klipa", 372, 1440, 400, 372, 296, -9, 290, 1); }
-        public Logo(string t, double size, double width, double height, double left, double baseline, double gap, double trailLen, double strength) { w = width; h = height; x = left; y = baseline; len = trailLen; k = strength; double z; g = Letra.Linha(t, Letra.Marca, size, gap, out z); AutomationProperties.SetName(this, t); }
-        protected override Size MeasureOverride(Size a) { double q = Scale(a.Width, a.Height); return new Size(w * q, h * q); }
-        double Scale(double aw, double ah) { return w < 400 ? 1 : Math.Min(double.IsInfinity(aw) ? 1 : aw / w, double.IsInfinity(ah) ? 9 : ah / h); }
+        public static Logo Pequeno() { return new Logo("Klipa", true, 20, 24, 20, 60); }
+        /// <summary>Só o K, para o menu.</summary>
+        public static Logo Letra_(double cap) { return new Logo("K", true, cap, 0, 0, cap); }
+        /// <summary>O nome de quem fez, com a letra do Klipa.</summary>
+        public static Logo Assinatura() { return new Logo(Autor, false, 28, 0, 8, 48); }
+        /// <summary>Barra de progresso da exportação: a luz do Klipa, acesa na ponta.</summary>
+        public static readonly Brush Luz = Dobra.G(1, 0, 0, 0, 0, "#F4F6FBFF", .1, "#B4C2C9DA", .45, "#5C8F98AD", 1, "#103C4354");
+        protected override Size MeasureOverride(Size a) { return new Size(w, h); }
         protected override void OnRender(DrawingContext d)
         {
-            double q = Scale(ActualWidth, ActualHeight), dpi = VisualTreeHelper.GetDpi(this).DpiScaleX, want = Math.Min(2, w < 400 ? dpi : Math.Max(.6, Math.Ceiling(q * dpi * 4) / 4)); if (trail == null || Math.Abs(made - want) > .01) { trail = Rastro_(want); made = want; } d.PushTransform(new ScaleTransform(q, q)); d.DrawImage(trail, new Rect(0, 0, w, h)); d.PushTransform(new TranslateTransform(x, y)); d.DrawGeometry((Brush)GetValue(CorProperty) ?? Creme, null, g); d.Pop(); d.Pop();
+            Brush c = (Brush)GetValue(CorProperty) ?? Claro; if (k) { Geometry[] p = Dobra.Chapas(x, y, cap); d.DrawGeometry(c, null, p[0]); d.PushOpacity(.56); d.DrawGeometry(c, null, p[1]); d.Pop(); d.DrawGeometry(c, null, p[2]); } if (g == null) return; d.PushTransform(new MatrixTransform(q, 0, 0, q, x + at, y + cap)); d.DrawGeometry(c, null, g); d.Pop();
         }
-        BitmapSource Rastro_(double s) { return Trail(g, w, h, x, y, len, k, s); }
-        public static BitmapSource Trail(Geometry g, double w, double h, double x, double y, double len, double k, double s, bool silver = false)
-        {
-            int pw = Math.Max(1, (int)Math.Round(w * s)), ph = Math.Max(1, (int)Math.Round(h * s)); DrawingVisual v = new DrawingVisual(); using (DrawingContext d = v.RenderOpen()) { d.PushTransform(new MatrixTransform(s, 0, 0, s, x * s, y * s)); d.DrawGeometry(Brushes.White, null, g); } RenderTargetBitmap r = new RenderTargetBitmap(pw, ph, 96, 96, PixelFormats.Pbgra32); r.Render(v); byte[] b = new byte[pw * ph * 4]; r.CopyPixels(b, pw * 4, 0); Rastro.Acender(b, pw, ph, (float)(len * s), (float)k, (float)(3 * s), silver); BitmapSource o = BitmapSource.Create(pw, ph, 96, 96, PixelFormats.Pbgra32, null, b, pw * 4); o.Freeze(); return o;
-        }
-        /// <summary>Entra da esquerda, como algo que passou rápido. Uma vez só.</summary>
-        public void Entrar() { if (!SystemParameters.ClientAreaAnimation) return; TranslateTransform t = new TranslateTransform(); RenderTransform = t; Duration u = TimeSpan.FromMilliseconds(420); CubicEase e = new CubicEase { EasingMode = EasingMode.EaseOut }; t.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-260, 0, u) { EasingFunction = e }); BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180))); }
 
         /// <summary>O K do ícone. Quanto menor, maior a letra e mais simples o desenho.</summary>
         public static BitmapSource Icone(int n, bool recorder)
         {
-            bool s = n < 40; double z; Geometry g = Letra.Linha("k", Letra.Marca, n * (recorder ? (s ? 1 : .9) : s ? .96 : .86), 0, out z); double px = n * (recorder ? (s ? .18 : .22) : s ? .24 : .3), py = n * (recorder ? (s ? .82 : .79) : s ? .81 : .775); DrawingVisual v = new DrawingVisual();
-            using (DrawingContext d = v.RenderOpen()) { d.PushClip(new RectangleGeometry(new Rect(0, 0, n, n), n * .22, n * .22)); d.DrawRectangle(Fixed(recorder ? "#FF3D12" : "#0A0606"), null, new Rect(0, 0, n, n)); if (!recorder) d.DrawImage(Trail(g, n, n, px, py, n * (s ? .2 : .3), s ? .55 : 1.1, 1), new Rect(0, 0, n, n)); d.PushTransform(new TranslateTransform(px, py)); d.DrawGeometry(Creme, null, g); d.Pop(); d.Pop(); }
+            bool s = n < 40; double z = n * (s ? .66 : .58), px = (n - z * Dobra.Largo) / 2, py = (n - z) / 2; if (s) { z = Math.Round(z / 2) * 2; px = Math.Round((n - z * Dobra.Largo) / 2); py = Math.Round((n - z) / 2); } DrawingVisual v = new DrawingVisual();
+            using (DrawingContext d = v.RenderOpen()) { Rect all = new Rect(0, 0, n, n); d.PushClip(new RectangleGeometry(all, n * .22, n * .22)); d.DrawRectangle(recorder ? Dobra.G(0, 0, 1, 1, 0, "#FF5A2A", 1, "#F2330A") : Dobra.G(0, 0, 1, 1, 0, "#26282D", .5, "#0B0C0E", 1, "#000000"), null, all); Dobra.K(d, px, py, z, recorder ? Dobra.Branco : s ? Dobra.Chapado : Dobra.Aco); d.Pop(); }
             RenderTargetBitmap r = new RenderTargetBitmap(n, n, 96, 96, PixelFormats.Pbgra32); r.Render(v); r.Freeze(); return r;
         }
     }
 
-    /// <summary>A arte do Klipa: o K em silhueta preta com a luz passando por trás. Prateada em repouso, acesa quando a Live Screen liga.</summary>
+    /// <summary>A arte do Klipa: feixes de luz desfocados na diagonal e o K de vidro na frente deles. Prateada em repouso, laranja gravando.</summary>
     public static class Arte
     {
+        // ---- a luz: cada feixe é centro x, centro y, largura, comprimento e força, todos no mesmo ângulo do braço do K ----
+        const double Seno = .4848, Cosseno = .8746; const int N = 1024;
+        static readonly byte[] fria = Rampa(false, "#000000 0 #14171E .12 #343A48 .3 #7D869B .55 #C3CAD9 .78 #FFFFFF 1"), quente = Rampa(false, "#000000 0 #240602 .1 #5E1305 .28 #C42A08 .52 #FF5A2A .78 #FFC4A6 1"),
+            /* no tema claro a luz cobre em vez de somar */ friaClara = Rampa(true, "#00FFFFFF 0 #38FFFFFF .2 #99FFFFFF .5 #E6FFFFFF .8 #FFFFFFFF 1"), quenteClara = Rampa(true, "#00FFB794 0 #33FFC4A6 .16 #8CFF9C6E .42 #D9FF6B33 .7 #F5FF5A1F 1");
+        static byte[] Rampa(bool cobre, string s) { string[] p = s.Split(' '); byte[] r = new byte[(N + 1) * 4]; for (int i = 0; i <= N; i++) { double v = i / (double)N; int k = 2; while (k < p.Length - 2 && v > Num(p[k + 1])) k += 2; Color a = (Color)ColorConverter.ConvertFromString(p[k - 2]), b = (Color)ColorConverter.ConvertFromString(p[k]); double t = (v - Num(p[k - 1])) / (Num(p[k + 1]) - Num(p[k - 1])); double f = cobre ? (a.A + (b.A - a.A) * t) / 255 : 1; int o = i * 4; r[o] = (byte)((a.B + (b.B - a.B) * t) * f); r[o + 1] = (byte)((a.G + (b.G - a.G) * t) * f); r[o + 2] = (byte)((a.R + (b.R - a.R) * t) * f); r[o + 3] = cobre ? (byte)(255 * f) : Math.Max(r[o], Math.Max(r[o + 1], r[o + 2])); } return r; }
+        static double Num(string s) { return double.Parse(s, CultureInfo.InvariantCulture); }
+        /// <summary>Só a luz, transparente onde é escuro.</summary>
+        /// <param name="scale">quantos pontos da imagem valem um ponto das medidas dos feixes</param><param name="left">onde a imagem começa, nas medidas dos feixes</param>
+        public static BitmapSource Feixes(int w, int h, double scale, double left, bool on, params double[][] f) { return Feixes(w, h, scale, left, on ? quente : fria, f); }
+        static BitmapSource Feixes(int w, int h, double scale, double left, byte[] lut, double[][] f)
+        {
+            byte[] px = new byte[w * h * 4]; System.Threading.Tasks.Parallel.For(0, h, j =>
+            {
+                uint r = (uint)(j * 7919 + 13); double y = (j + .5) / scale; for (int i = 0; i < w; i++)
+                {
+                    double x = (i + .5) / scale + left, sum = 0; foreach (double[] b in f) { double dx = x - b[0], dy = y - b[1], u = (dx * Cosseno + dy * Seno) / b[2], v = (dx * Seno - dy * Cosseno) / b[3], e = (u * u + v * v) * .5; if (e < 9) sum += b[4] * Math.Exp(-e); }
+                    if (sum < .002) continue; /* um chuvisco bem fraco evita degraus na luz */ r = (uint)((ulong)r * 16807 % 2147483647); double k = (1 - Math.Exp(-sum)) * (.965 + .07 * (r / 2147483647.0)); int o = Math.Min(N, (int)(k * N + r % 97 / 97.0)) * 4, q = (j * w + i) * 4; px[q] = lut[o]; px[q + 1] = lut[o + 1]; px[q + 2] = lut[o + 2]; px[q + 3] = lut[o + 3];
+                }
+            }); BitmapSource s = BitmapSource.Create(w, h, 96, 96, PixelFormats.Pbgra32, null, px, w * 4); s.Freeze(); return s;
+        }
+        /// <summary>Os feixes do fundo das telas, na medida de uma janela de 1440 por 880. São duas camadas, que andam em ritmos diferentes.</summary>
+        static readonly double[][] perto = { new double[] { 1262, 20, 62, 330, 1.7 }, new double[] { 1216, 110, 150, 380, .62 } }, longe = { new double[] { 566, 480, 92, 330, .42 }, new double[] { 500, 560, 210, 420, .16 }, new double[] { 1470, 780, 180, 330, .3 }, new double[] { 96, 930, 170, 260, .2 } };
+        public const double Sobra = .1;
+        /// <param name="how">prata, ligada, gravando ou mesa, a mais fraca, de onde se trabalha</param><param name="claro">para o tema claro</param>
+        public static BitmapSource[] Fundos(string how, bool claro = false) { bool on = how == "gravando"; double k = how == "mesa" ? .46 : how == "prata" ? .72 : 1.1; if (claro) k = Math.Max(.8, k); byte[] on_ = claro ? on ? quenteClara : friaClara : on ? quente : fria; return new[] { perto, longe }.Select(l => Feixes(864, 440, .5, -144, on_, l.Select(b => new[] { b[0], b[1], b[2], b[3], b[4] * k }).ToArray())).ToArray(); }
+
         static Brush L(double ax, double ay, double bx, double by, params object[] s) { LinearGradientBrush b = new LinearGradientBrush { StartPoint = new Point(ax, ay), EndPoint = new Point(bx, by) }; for (int i = 0; i < s.Length; i += 2) b.GradientStops.Add(new GradientStop((Color)ColorConverter.ConvertFromString((string)s[i]), (double)s[i + 1])); b.Freeze(); return b; }
         static Brush Sombra(double ax, double ay, double bx, double by, double k) { LinearGradientBrush b = new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), Color.FromArgb((byte)(255 * k), 0, 0, 0), new Point(ax, ay), new Point(bx, by)); b.Freeze(); return b; }
-        /// <param name="size">altura da letra</param><param name="x">início da letra</param><param name="y">linha de base</param><param name="force">força da luz</param><param name="low">quanto escurece embaixo, para o texto ler bem</param><param name="right">quanto escurece à direita</param>
-        public static BitmapSource K(int w, int h, double size, double x, double y, bool on, double force = 1, double low = 0, double right = 0, Brush back = null)
+        /// <param name="tall">altura do K</param><param name="x">começo do K</param><param name="y">alto do K</param><param name="force">força da luz</param><param name="low">quanto escurece embaixo, para o texto ler bem</param><param name="right">quanto escurece à direita</param><param name="solid">K de metal em vez de vidro</param>
+        public static BitmapSource K(int w, int h, double tall, double x, double y, bool on, double force = 1, double low = 0, double right = 0, Brush back = null, bool solid = false)
         {
-            double z; Geometry g = Letra.Linha("k", Letra.Marca, size, 0, out z); BitmapSource t = Logo.Trail(g, w, h, x, y, size * .62, force, 1, !on); DrawingVisual v = new DrawingVisual(); using (DrawingContext d = v.RenderOpen())
+            double cx = x + tall * .5, cy = y + tall * .5, k = w > 900 ? .5 : 1; BitmapSource t = Feixes((int)(w * k), (int)(h * k), k, 0, on, new[] { cx + tall * .32, cy - tall * .1, tall * .1, tall * .72, 1.7 * force }, new[] { cx + tall * .22, cy, tall * .26, tall * .8, .6 * force }, new[] { cx - tall * .62, cy + tall * .3, tall * .17, tall * .6, .34 * force }); DrawingVisual v = new DrawingVisual(); using (DrawingContext d = v.RenderOpen())
             {
-                Rect all = new Rect(0, 0, w, h); d.DrawRectangle(back ?? Brushes.Black, null, all); d.DrawImage(t, all); d.PushTransform(new TranslateTransform(x, y)); Pen rim = new Pen(on ? L(0, .3, 1, .5, "#FFFFE9C4", 0.0, "#FFFF9A4A", .35, "#40FFB070", 1.0) : L(0, .3, 1, .5, "#FFFFFFFF", 0.0, "#FFA9ACB6", .35, "#38C8CCD6", 1.0), Math.Max(1, size / 420)); rim.Freeze(); d.DrawGeometry(L(0, 1, 1, 0, "#FF000000", 0.0, "#FF060607", .5, on ? "#FF1B1210" : "#FF17181B", 1.0), rim, g); d.Pop(); if (low > 0) d.DrawRectangle(Sombra(0, .34, 0, .74, low), null, all); if (right > 0) d.DrawRectangle(Sombra(.5, 0, .66, 0, right), null, all);
+                Rect all = new Rect(0, 0, w, h); d.DrawRectangle(back ?? Brushes.Black, null, all); d.DrawImage(t, all); Pen rim = new Pen(L(1, 0, 0, 1, "#F0FFFFFF", 0.0, "#5CFFFFFF", .4, "#1EFFFFFF", .7, "#70FFFFFF", 1.0), Math.Max(1, tall / 300)); rim.Freeze(); Dobra.K(d, x, y, tall, solid ? Dobra.Aco : Dobra.Gelo, solid ? null : rim); if (low > 0) d.DrawRectangle(Sombra(0, .34, 0, .74, low), null, all); if (right > 0) d.DrawRectangle(Sombra(.36, 0, .62, 0, right), null, all);
             }
             RenderTargetBitmap r = new RenderTargetBitmap(w, h, 96, 96, PixelFormats.Pbgra32); r.Render(v); r.Freeze(); return r;
         }
         /// <summary>O K com luz também em volta: num fundo todo preto, metade dos filtros e efeitos não teria onde aparecer.</summary>
-        /// <param name="fria">fundo azulado atrás do K aceso: com quente e frio juntos dá para ver o que cada filtro faz</param>
+        /// <param name="fria">fundo azulado atrás da luz laranja: com quente e frio juntos dá para ver o que cada filtro faz</param>
         public static BitmapSource Amostra(bool fria = false, int q = 1)
         {
-            if (fria) return K(384 * q, 216 * q, 196 * q, 104 * q, 172 * q, true, 1, 0, 0, L(.2, 0, 1, 1, "#FF7B3A20", 0.0, "#FF8FA3B4", .42, "#FF3F6B74", .72, "#FF1C3038", 1.0)); RadialGradientBrush b = new RadialGradientBrush { GradientOrigin = new Point(.42, .5), Center = new Point(.42, .5), RadiusX = .85, RadiusY = .95 }; b.GradientStops.Add(new GradientStop(Color.FromRgb(0xC2, 0x4A, 0x16), 0)); b.GradientStops.Add(new GradientStop(Color.FromRgb(0x7C, 0x22, 0x0C), .45)); b.GradientStops.Add(new GradientStop(Color.FromRgb(0x2A, 0x0B, 0x08), 1)); b.Freeze(); return K(384 * q, 216 * q, 196 * q, 104 * q, 172 * q, true, 1, 0, 0, b);
+            if (fria) return K(384 * q, 216 * q, 118 * q, 132 * q, 49 * q, true, .9, 0, 0, L(.2, 0, 1, 1, "#FF7B3A20", 0.0, "#FF8FA3B4", .42, "#FF3F6B74", .72, "#FF1C3038", 1.0), true); RadialGradientBrush b = new RadialGradientBrush { GradientOrigin = new Point(.42, .5), Center = new Point(.42, .5), RadiusX = .85, RadiusY = .95 }; b.GradientStops.Add(new GradientStop(Color.FromRgb(0xC2, 0x4A, 0x16), 0)); b.GradientStops.Add(new GradientStop(Color.FromRgb(0x7C, 0x22, 0x0C), .45)); b.GradientStops.Add(new GradientStop(Color.FromRgb(0x2A, 0x0B, 0x08), 1)); b.Freeze(); return K(384 * q, 216 * q, 118 * q, 132 * q, 49 * q, true, .9, 0, 0, b, true);
         }
         /// <summary>A mesma imagem em quadradões de n pontos: mostra o que uma resolução menor perde.</summary>
         public static BitmapSource Mosaico(BitmapSource s, int n)

@@ -30,7 +30,7 @@ using Microsoft.Win32;
 [assembly: AssemblyProduct("Klipa")]
 [assembly: AssemblyCompany(Klipa.Logo.Autor)]
 [assembly: AssemblyCopyright("© 2026 " + Klipa.Logo.Autor)]
-[assembly: AssemblyVersion("0.18.0.0")]
+[assembly: AssemblyVersion("0.21.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
 namespace Klipa { static class U { public static Brush B(string s) { Brush b = (Brush)new BrushConverter().ConvertFromString(s); b.Freeze(); return b; } } }
@@ -128,7 +128,7 @@ static class Setup
             StackPanel r = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 12, 12, 0) }; foreach (string g in new[] { "\uE921", "\uE8BB" }) { bool min = g == "\uE921"; Button b = new Button { Content = new TextBlock { Text = g, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 11, Foreground = paper }, Width = 42, Height = 34, Template = cap, FocusVisualStyle = null, Focusable = false }; AutomationProperties.SetName(b, min ? "Minimizar" : "Fechar"); WindowChrome.SetIsHitTestVisibleInChrome(b, true); b.Click += delegate { if (min) WindowState = WindowState.Minimized; else Close(); }; r.Children.Add(b); }
             Grid all = new Grid { Background = black }; all.Children.Add(back); all.Children.Add(Col); all.Children.Add(r); TextBlock by = Say("Criado por " + Logo.Autor, 14, soft); by.Width = 384; by.HorizontalAlignment = HorizontalAlignment.Right; by.VerticalAlignment = VerticalAlignment.Bottom; by.Margin = new Thickness(0, 0, 52, 24); all.Children.Add(by); Content = all; PreviewKeyDown += (o, e) => { if (e.Key == System.Windows.Input.Key.Escape) Close(); }; Acender(false);
         }
-        public void Acender(bool on) { string k = on ? "acesa" : "prata"; Arte.Pedir(k, false, () => new[] { Arte.K(W_ * 2, H_ * 2, 1250, 215, 985, on, on ? 1 : .8, 0, .82) }, a => back.Mostrar(k, a[0])); }
+        public void Acender(bool on) { string k = on ? "acesa" : "prata"; Arte.Pedir(k, false, () => new[] { Arte.K(W_ * 2, H_ * 2, 700, 190, 270, on, on ? 1 : .8, 0, .8) }, a => back.Mostrar(k, a[0])); }
         /// <summary>Troca o que está na coluna, com uma passagem curta.</summary>
         public void Put(params UIElement[] l) { Col.Children.Clear(); foreach (UIElement e in l) Col.Children.Add(e); if (IsVisible && SystemParameters.ClientAreaAnimation) Col.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(260))); }
     }

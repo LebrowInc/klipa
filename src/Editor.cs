@@ -153,7 +153,7 @@ namespace Klipa
         // ---- comandos ----
         public void Split()
         {
-            List<Clip> s = P.All.Where(c => time > c.Start + 0.02 && time < c.End - 0.02 && !P.TrackOf(c).Locked).ToList(); List<Clip> k = s.Where(c => Sel.Contains(c.Id)).ToList(); if (k.Count == 0) { k = s.Where(c => P.TrackOf(c).Main).ToList(); if (k.Count == 0) k = s; } if (k.Count == 0) { Say("A agulha não está em cima de um clipe.", false); return; }
+            List<Clip> s = P.All.Where(c => time > c.Start + 0.02 && time < c.End - 0.02 && !P.TrackOf(c).Locked).ToList(); List<Clip> k = s.Where(c => Sel.Contains(c.Id)).ToList(); if (k.Count == 0) { k = s.Where(c => P.TrackOf(c).Main).ToList(); if (k.Count == 0) k = s; } if (k.Count == 0) { Say("Não há clipe na agulha.", false); return; }
             /* parada em cima de outro corte, corta exatamente nele; senão, no quadro mais perto */ double at = P.All.Any(c => Math.Abs(c.Start - time) < 1e-4 || Math.Abs(c.End - time) < 1e-4) ? time : Snapped(time); var ids = new List<string>(); Edit(delegate { foreach (Clip c in k) { Clip r = P.Split(c, at > c.Start + 0.02 && at < c.End - 0.02 ? at : time); if (r != null) ids.Add(r.Id); } }); SelectMany(ids);
         }
         public void TrimTo(bool left)
@@ -174,12 +174,12 @@ namespace Klipa
         public void Duplicate() { List<Clip> s = Selected; if (s.Count > 0) PasteAt(s, s.Max(c => c.End)); }
         public void Detach()
         {
-            Clip c = One; if (c == null || c.Kind != MediaKind.Video || !c.HasAudio || c.Mute) return; string[] many = c.RevOf != null ? new string[0] : Trilhas.Names(c.Path); bool two = many.Length > 1 && Trilhas.Split(c.Path); int from = two ? 1 : 0, to = many.Length > 1 ? many.Length : 1; Edit(delegate { for (int i = from; i < to; i++) { Clip a = c.Clone(true); a.Kind = MediaKind.Audio; a.AudioTrack = i; a.Name = two ? many[i] : c.Name + (to > 1 ? " (som " + (i + 1) + ")" : " (som)"); a.Keys = new Dictionary<string, List<KeyPoint>>(); if (c.Keyed("Volume")) a.Keys["Volume"] = c.Keys["Volume"].Select(k => new KeyPoint { T = k.T, V = k.V }).ToList(); P.Place(a, true); } c.Mute = true; }); Say(two ? "Jogo e voz separados." : "Som separado.", false);
+            Clip c = One; if (c == null || c.Kind != MediaKind.Video || !c.HasAudio || c.Mute) return; string[] many = c.RevOf != null ? new string[0] : Trilhas.Names(c.Path); bool two = many.Length > 1 && Trilhas.Split(c.Path); int from = two ? 1 : 0, to = many.Length > 1 ? many.Length : 1; Edit(delegate { for (int i = from; i < to; i++) { Clip a = c.Clone(true); a.Kind = MediaKind.Audio; a.AudioTrack = i; a.Name = two ? many[i] : c.Name + (to > 1 ? " (som " + (i + 1) + ")" : " (som)"); a.Keys = new Dictionary<string, List<KeyPoint>>(); if (c.Keyed("Volume")) a.Keys["Volume"] = c.Keys["Volume"].Select(k => new KeyPoint { T = k.T, V = k.V }).ToList(); P.Place(a, true); } c.Mute = true; }); Say(two ? "Faixas separadas." : "Som separado.", false);
         }
         /// <summary>Para a imagem na agulha: o vídeo é cortado ali e o quadro fica parado no meio por dois segundos.</summary>
         public void Freeze()
         {
-            Func<Clip, bool> can = x => (x.Kind == MediaKind.Video || x.IsGif) && !x.Frozen && time >= x.Start - 1e-6 && time < x.End && !P.TrackOf(x).Locked; Clip c = Selected.FirstOrDefault(can) ?? P.Main.Clips.FirstOrDefault(can) ?? P.All.FirstOrDefault(can); if (c == null) { Say("Ponha a agulha em cima de um vídeo.", false); return; } string id = null; double at = Snapped(time);
+            Func<Clip, bool> can = x => (x.Kind == MediaKind.Video || x.IsGif) && !x.Frozen && time >= x.Start - 1e-6 && time < x.End && !P.TrackOf(x).Locked; Clip c = Selected.FirstOrDefault(can) ?? P.Main.Clips.FirstOrDefault(can) ?? P.All.FirstOrDefault(can); if (c == null) { Say("Posicione a agulha sobre um vídeo.", false); return; } string id = null; double at = Snapped(time);
             Edit(delegate
             {
                 Track tr = P.TrackOf(c); Clip f = c.Clone(true); id = f.Id; var v = c.Keys.Keys.ToDictionary(k => k, k => c.Val(k, at)); f.Keys.Clear(); foreach (var k in v) f.SetVal(k.Key, k.Value, 0); f.In = Math.Max(0, Math.Min(c.SrcTime(at), c.SrcTime(c.End) - 1 / P.Fps)); f.Frozen = true; f.HasAudio = false; f.Speed = 1; f.Ramp = 0; f.RampA = 0; f.RampB = 1; f.Stab = 0; f.Dur = 2; f.AnimIn = f.AnimOut = 0; f.FadeIn = f.FadeOut = 0; f.Cut = null;
@@ -201,7 +201,7 @@ namespace Klipa
         readonly Dictionary<string, string> turning = new Dictionary<string, string>(); /// <summary>Quanto falta para virar este clipe, de 0 a 1; -1 se não está virando.</summary>
         public float Turning(Clip c) { string f; return c != null && turning.TryGetValue(c.Id, out f) ? Math.Max(0, Reverso.Progress(f)) : -1; }
         public void Marker() { double t = Snapped(time); Edit(delegate { if (P.Markers.RemoveAll(m => Math.Abs(m - t) < 0.02) == 0) { P.Markers.Add(t); P.Markers.Sort(); } }); }
-        public void Jump(int dir) { var e = new List<double> { 0, P.Duration }; foreach (Clip c in P.All) { e.Add(c.Start); e.Add(c.End); } e.AddRange(P.Markers); e.Sort(); if (dir < 0) Seek(e.LastOrDefault(x => x < time - 0.01)); else { double n = e.FirstOrDefault(x => x > time + 0.01); Seek(n > 0 ? n : P.Duration); } }
+        public void Jump(int dir) { var e = new List<double> { 0, P.Duration }; foreach (Clip c in P.All) { e.Add(c.Start); e.Add(c.End); } e.AddRange(P.Markers); foreach (Clip c in P.All) e.AddRange(Marcas.On(c)); e.Sort(); if (dir < 0) Seek(e.LastOrDefault(x => x < time - 0.01)); else { double n = e.FirstOrDefault(x => x > time + 0.01); Seek(n > 0 ? n : P.Duration); } }
         public void PlayPause() { if (rangeEnd >= 0) { StopRange(true); Send(); return; } if (Player.Playing) { Player.Pause(); SetTime(Player.Position, false); } else { Player.Play(); } if (TimeChanged != null) TimeChanged(); }
 
         public void Apply(Clip c, Action<Clip> a) { if (c == null) { Say("Escolha um clipe primeiro.", false); return; } List<Clip> s = Selected.Where(x => x.Visual).ToList(); if (!s.Contains(c)) s = new List<Clip> { c }; Edit(delegate { foreach (Clip x in s) a(x); }); if (!Sel.Contains(c.Id)) Select(c.Id, false); }
@@ -232,7 +232,7 @@ namespace Klipa
         public static void ClearRecovery() { try { File.Delete(Recovery); File.Delete(RecoveryOf); } catch (Exception e) { if (!(e is DirectoryNotFoundException)) Log.Write("limpar backup", e); } }
         public void Recover() { string of = null; try { if (File.Exists(RecoveryOf)) of = File.ReadAllText(RecoveryOf, Encoding.UTF8); if (of != null && !File.Exists(of)) of = null; } catch (Exception e) { Log.Write("de quem era o backup", e); } Load(Project.FromJson(File.ReadAllText(Recovery, Encoding.UTF8), of), of); Dirty = true; if (FileChanged != null) FileChanged(); }
         public bool Open(string path) { try { Known(path); Load(Project.FromJson(File.ReadAllText(path, Encoding.UTF8), path), path); Remember(path); return true; } catch (Exception e) { Log.Write("abrir projeto", e); Say("Não foi possível abrir o projeto: " + e.Message, true); return false; } }
-        public void New() { Load(Project.New(), null); }
+        public void New(int w = 0, int h = 0) { Project p = Project.New(); if (w > 0) { p.W = w; p.H = h; p.AutoSize = false; } Load(p, null); }
         void Load(Project p, string path)
         {
             Player.Pause(); P = p; Opened++; Proxy.Keep(p.Media.Select(m => m.Path)); FilePath = path; fresh = true; backed = null; undo.Clear(); redo.Clear(); Sel.Clear(); Seam = null; before = null; foreach (MediaItem m in P.Media) if (S.AutoProxy && Proxy.Worth(m) && File.Exists(m.Path)) Proxy.Make(m); turning.Clear(); var ui = System.Windows.Threading.Dispatcher.CurrentDispatcher; Reverso.Restore(P, f => ui.BeginInvoke(new Action(delegate { Previews.Forget(f); if (P == p || P.All.Any(c => c.Path == f)) Notify(); }))); Notify(); Dirty = false; Seek(0); if (MediaChanged != null) MediaChanged(); if (SelectionChanged != null) SelectionChanged(); if (FileChanged != null) FileChanged();

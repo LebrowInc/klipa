@@ -8,8 +8,8 @@ $motor = 'Seguro','Interop','Gpu','Model','Receitas','Gif','Media','Compositor',
 # O reconhecedor de fala usa o executor de redes do próprio Windows. A descrição dele também já vem no Windows.
 $fala = @('Windows.AI','Windows.Foundation','Windows.Storage','Windows.Media','Windows.Graphics' | ForEach-Object { "/r:$env:WINDIR\System32\WinMetadata\$_.winmd" }) + @('System.Runtime','System.Collections','System.Runtime.WindowsRuntime','System.Runtime.InteropServices.WindowsRuntime' | ForEach-Object { "/r:$fw\$_.dll" })
 $listas = @{
-  motor    = $motor + 'Fala','Ouvido','Voz','SelfTest','Settings','EngineMain','Clipes','Rastro','Marca'
-  recorder = $motor + 'Settings','Teclas','Jogos','Acervo','Aviso','Agente','Rastro','Ui','Marca','Fita','Clipes','RecTela','Cantinho','RecAjustes','RecTest'
+  motor    = $motor + 'Fala','Ouvido','Voz','SelfTest','Settings','EngineMain','Clipes','Marca','Ui','Apoio'
+  recorder = $motor + 'Settings','Teclas','Jogos','Acervo','Aviso','Agente','Ui','Marca','Vidro','Apoio','Fita','Clipes','RecTela','Cantinho','RecAjustes','RecTest'
   editor   = @(Get-ChildItem "$raiz\src\*.cs" | ForEach-Object BaseName | Where-Object { $_ -notin 'EngineMain','Jogos','Acervo','Aviso','Agente','Fita','RecTela','Cantinho','RecAjustes','RecTest','SelfTest' })
 }
 # As letras vão dentro de cada programa, no formato que o Windows usa para achar recursos (<programa>.g.resources).
@@ -17,11 +17,12 @@ $listas = @{
 function Letras($programa, [switch]$Extras) {
   $f = "$out\$programa.g.resources"; $w = New-Object Resources.ResourceWriter $f; $abertos = foreach ($t in @(Get-ChildItem "$raiz\fontes\*.ttf") + @(if ($Extras) { Get-ChildItem "$raiz\fontes\extras\*.ttf" })) { $s = [IO.File]::OpenRead($t.FullName); $w.AddResource(("fontes/" + $t.Name.ToLowerInvariant()), $s); $s }; $w.Generate(); $w.Close(); $abertos | ForEach-Object Close; "/resource:$f,$programa.g.resources"
 }
-# Os programas da placa de vídeo saem daqui prontos. Compilar na abertura custava 1 a 3 segundos; só refaz o que mudou em shaders.hlsl, efeitos.hlsl e transicoes.
+# Os programas da placa de vídeo saem daqui prontos. Compilar na abertura custava 1 a 3 segundos; só refaz o que mudou em shaders.hlsl, efeitos.hlsl, passagens.hlsl e transicoes.
 function Placa {
   $pasta = "$raiz\placa"; $sha = [Security.Cryptography.SHA256]::Create(); New-Item -ItemType Directory -Force $pasta | Out-Null; $fila = @()
   $desenho = [IO.File]::ReadAllText("$raiz\src\shaders.hlsl"); foreach ($e in 'VS','Copy','Blur','Main','MainX','Menor','Mover','Alisar','Meio','Mistura','Dez') { $fila += ,@($e, $e, $(if ($e -eq 'VS') { 'vs_4_0' } else { 'ps_4_0' }), $desenho) }
   $base = [IO.File]::ReadAllText("$raiz\src\transicoes\_base.hlsl"); foreach ($t in Get-ChildItem "$raiz\src\transicoes\*.hlsl") { if ($t.BaseName -ne '_base') { $fila += ,@("T_$($t.BaseName)", 'T', 'ps_4_0', ($base + [IO.File]::ReadAllText($t.FullName))) } }
+  $nossas = [regex]::Split([IO.File]::ReadAllText("$raiz\src\passagens.hlsl"), '(?m)^(?=//# )'); foreach ($t in $nossas) { if ($t -match '^//# (\w+)') { $fila += ,@("T_$($Matches[1])", 'T', 'ps_4_0', ($base + $nossas[0] + $t.Substring($t.IndexOf("`n")))) } }
   $efeitos = [regex]::Split([IO.File]::ReadAllText("$raiz\src\efeitos.hlsl"), '(?m)^(?=//[#=] )'); foreach ($e in $efeitos) { if ($e -match '^//# (\w+) ') { $fila += ,@("E_$($Matches[1])", 'Main', 'ps_4_0', ($efeitos[0] + $e.Substring($e.IndexOf("`n")))) } }
   [IO.File]::WriteAllLines("$pasta\efeitos.txt", [string[]]($efeitos | Select-Object -Skip 1 | ForEach-Object { ($_ -split "`n")[0].Trim() }))
   foreach ($f in $fila) {
@@ -66,7 +67,7 @@ if ($So -ne 'editor') { Compila 'Klipa Recorder.exe' $listas.recorder ((Cara 're
 if ($So -eq 'tudo') {
   # Os três saem do mesmo código. Quem remove vai sem programa dentro, para ficar pequeno, e é guardado com o nome do programa que ele remove.
   function Instalador($nome, $qual, $ico, $leva) {
-    $letras = Letras ($nome -replace '\.exe$'); & "$fw\csc.exe" /nologo /optimize+ /highentropyva+ /platform:x64 /codepage:65001 /target:winexe "/define:$qual" "/out:$out\$nome" "/win32manifest:$raiz\src\app.manifest" "/win32icon:$raiz\src\$ico" "/resource:$raiz\src\$ico,klipa.ico" $leva $letras @refs "$raiz\instalador\Setup.cs" "$raiz\src\Marca.cs" "$raiz\src\Rastro.cs"; if ($LASTEXITCODE -ne 0) { throw "$nome não compilou." }
+    $letras = Letras ($nome -replace '\.exe$'); & "$fw\csc.exe" /nologo /optimize+ /highentropyva+ /platform:x64 /codepage:65001 /target:winexe "/define:$qual" "/out:$out\$nome" "/win32manifest:$raiz\src\app.manifest" "/win32icon:$raiz\src\$ico" "/resource:$raiz\src\$ico,klipa.ico" $leva $letras @refs "$raiz\instalador\Setup.cs" "$raiz\src\Marca.cs"; if ($LASTEXITCODE -ne 0) { throw "$nome não compilou." }
   }
   Instalador 'Remover-Klipa.exe' 'REMOVER' 'klipa.ico' @(); $somas = foreach ($p in @('Editor','klipa.ico'), @('Recorder','recorder.ico')) {
     $nome = "Instalar-Klipa-$($p[0]).exe"; Instalador $nome $p[0].ToUpper() $p[1] @("/resource:$out\Klipa $($p[0]).exe,Klipa $($p[0]).exe", "/resource:$out\Remover-Klipa.exe,remover", "/resource:$out\licencas.txt,licencas.txt"); (Get-FileHash "$out\$nome").Hash.ToLower() + "  $nome"; Write-Host "Pronto: $nome"

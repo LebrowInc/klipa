@@ -18,7 +18,7 @@ namespace Klipa
 {
     public sealed class RecState
     {
-        public bool On, Running, Frozen, Long, Saving, Hidden; public string Error = "", Game = "", Exe = "", Dir = "", Last = "", Encoder = "", KeyError = ""; public double Have, Max, Now, LongFor; public float Sys, Mic; public double[] Frames = new double[0]; public int Serial, W, H; public string Seen = "", Near = "", Making = ""; /* segundos da partida até agora */ public double Match;
+        public bool On, Running, Frozen, Long, Saving, Hidden; public string Error = "", Game = "", Exe = "", Dir = "", Last = "", Encoder = "", KeyError = ""; public double Have, Max, Now, LongFor; public float Sys, Mic; public double[] Frames = new double[0]; public int Serial, W, H; public string Seen = "", Near = "", Making = ""; /* momentos marcados que ainda estão na fita */ public double[] Marks = new double[0]; /* segundos da partida até agora */ public double Match;
     }
     public sealed class RecAsk { public string C = "estado", T = ""; public double A, B; }
 
@@ -73,6 +73,7 @@ namespace Klipa
             // tela cheia de um programa desconhecido: precisa ficar firme por 2 s e nunca toma o lugar de um jogo certo que continua aberto
             if (g == null || g.Sure) firm = 0; else if (game == null || game.Pid != g.Pid) { if (game != null && game.Sure && Games.Alive(game)) g = null; else { if (firm != g.Pid) { firm = g.Pid; firmAt = now; } if ((now - firmAt).TotalSeconds < 1.8) { g = null; soon = true; } } }
             if (g != null) { seenAt = now; if (game == null || game.Pid != g.Pid) Enter(g); else { game.Wnd = g.Wnd; game.Monitor = g.Monitor; game.Sure |= g.Sure; } } else if (game != null && Over(now, pid)) Leave(now);
+            if (R != null && game != null) R.Pid = game.Pid; // o som separado acompanha o jogo
             if (game == null) { string p = Games.PathOf(pid); if (p != "" && Path.IsPathRooted(p) && Games.Plain(p)) seen = p; Game o = S.Replay ? Games.Behind(S) : null; near = o == null ? "" : o.Name; } else near = "";
             if (R != null) R.Hidden = S.HideOutside && S.OnlyGames && game != null && !wantLong && pid != game.Pid && Native.MonitorFromWindow(fg, 2) == game.Monitor;
             Sync(); Make();
@@ -105,7 +106,7 @@ namespace Klipa
             if (R != null && !wantLong && S.OnlyGames && game == null) { if (R.ManualFrom < 0 && !saving) { R.EndMatch(); R.Freeze(); if (R.Match != null && R.Closed) Keep(R.Dir); } return; } if (R != null && R.Frozen) { if (saving) return; Drop(); }
             if (R != null && !wantLong && !saving && S.Matches && (game != null ? R.Match != game.Name || R.Dir == over : R.Match != null && now >= graceEnd)) Drop(); // cada jogo na sua partida
             IntPtr mon = game != null ? game.Monitor : IntPtr.Zero; if (R != null && mon != IntPtr.Zero && rMon != IntPtr.Zero && mon != rMon && !wantLong && !saving) Drop();
-            if (R == null && now >= retryAt) { RecordOptions o = S.Record(); o.Frames = true; o.Monitor = rMon = mon; o.Buffer = Path.Combine(Log.Dir, "Gravando"); o.Match = S.Matches && game != null ? game.Name : null; o.MatchLimit = S.MatchLimit; try { R = new Recorder(o); error = ""; } catch (Exception e) { Log.Write("começar a gravar", e); error = e.Message; retryAt = now.AddSeconds(10); } }
+            if (R == null && now >= retryAt) { RecordOptions o = S.Record(); o.Frames = true; o.Monitor = rMon = mon; o.Buffer = Path.Combine(Log.Dir, "Gravando"); o.Pid = game != null ? game.Pid : 0; o.Match = S.Matches && game != null ? game.Name : null; o.MatchLimit = S.MatchLimit; try { R = new Recorder(o); error = ""; } catch (Exception e) { Log.Write("começar a gravar", e); error = e.Message; retryAt = now.AddSeconds(10); } }
             if (R != null && R.Running) { error = ""; if (wantLong && R.ManualFrom < 0) { R.ManualFrom = R.Now; Say(new Sticker.Card { Title = "Gravando", Dot = true, Keys = Teclas.Pretty(S.HotRec), Sub = "encerra" }, 3000); } }
         }
         void Drop() { Recorder r = R; R = null; if (r != null) ThreadPool.QueueUserWorkItem(delegate { r.Dispose(); if (r.Match != null) { string d = r.Dir; ui.Post(delegate { Keep(d); }, null); } r = null; GC.Collect(); }); }
@@ -138,7 +139,14 @@ namespace Klipa
         void Clip(double from, double to)
         {
             Recorder r = R; if (r == null || !r.Running && !r.Frozen) { Say(new Sticker.Card { Title = "Nada para salvar ainda", Sub = S.Replay ? "Começa quando um jogo abrir" : "A Live Screen está desligada" }, 3200); return; } if (saving) return; double sec = to > from ? to - from : Math.Min(r.Available, S.ReplayMin * 60); r.Folder = Where();
+            if (to <= from && r.Match != null) r.Mark(); // o que valeu um clipe também fica fácil de achar na partida
             Work(delegate { return to > from ? r.SaveRange(from, to) : r.SaveLast(S.ReplayMin * 60); }, "Clipe salvo", Teclas.Span(sec) + Of());
+        }
+        /// <summary>Guarda o instante, sem criar vídeo nenhum. Ele aparece na fita, na partida e no Klipa Editor.</summary>
+        void Moment()
+        {
+            Recorder r = R; if (r == null || !r.Running) { Say(new Sticker.Card { Title = "Nada para marcar ainda", Sub = S.Replay ? "Começa quando um jogo abrir" : "A Live Screen está desligada" }, 3200); return; }
+            int n = r.Mark(); Say(new Sticker.Card { Title = "Momento marcado", Sub = n + (r.Match != null ? "º desta partida" : "º desta gravação") }, 1500);
         }
         void ToggleLong()
         {
@@ -172,12 +180,12 @@ namespace Klipa
                         case "ligar": S.Replay = q.A > 0; S.Save(); error = ""; retryAt = DateTime.MinValue; if (!S.Replay) graceEnd = DateTime.MinValue; Tick(); break;
                         case "clipar": Clip(q.A, q.B); break;
                         case "direto": ToggleLong(); break;
+                        case "marcar": Moment(); break;
                         case "ajustar": Adjust(new JavaScriptSerializer().Deserialize<Settings>(q.T)); break;
                         case "jogo": Games.Mark(S, q.T, 1); S.Save(); Tick(); break;
                         case "automatico": Games.Mark(S, q.T, -1); S.Save(); Recheck(); break;
                         case "naojogo": Games.Mark(S, q.T, 0); S.Save(); Recheck(); break;
                         case "cantofoi": cantoEnd = DateTime.UtcNow; break;
-                        case "fechou": if (!S.SaidTray && !test) { S.SaidTray = true; S.Save(); if (bubble == null) bubble = new Sticker(); bubble.Show(new Sticker.Card { Title = "O Klipa continua aqui", Sub = "no cantinho, perto do relógio" }, IntPtr.Zero, 4200, 3); } break;
                         case "soltar": paused = true; Free_(); break;
                         case "teclas": paused = false; Keys_(); break;
                         case "livre": keyError = Teclas.Register(Handle, 9, q.T) ? "" : q.T; Native.UnregisterHotKey(Handle, 9); break;
@@ -194,20 +202,20 @@ namespace Klipa
         void Recheck() { if (game != null && Games.Judge(game.Exe, S) == 0) { if (R != null) R.NoMatch(); game = null; graceEnd = DateTime.MinValue; } Tick(); }
         void Adjust(Settings n)
         {
-            string a = Sign(S); n.MyGames = S.MyGames; n.NotGames = S.NotGames; n.Replay = S.Replay; n.SaidTray |= S.SaidTray; S = n; S.Save(); if (!paused) Keys_(); if (R != null) R.Tune(S.ReplayMin, S.SysGain, S.MicGain, S.SplitSound, S.MatchLimit); if (Sign(S) != a && R != null && R.ManualFrom < 0 && !saving) Drop(); Sync();
+            string a = Sign(S); n.MyGames = S.MyGames; n.NotGames = S.NotGames; n.Replay = S.Replay; S = n; S.Save(); if (!paused) Keys_(); if (R != null) R.Tune(S.ReplayMin, S.SysGain, S.MicGain, S.SplitSound, S.MatchLimit); if (Sign(S) != a && R != null && R.ManualFrom < 0 && !saving) Drop(); Sync();
         }
         /// <summary>Só o que obriga a recomeçar a gravação.</summary>
-        static string Sign(Settings s) { return string.Join("|", s.RecFps, s.RecHeight, s.RecQuality, s.RecH264, s.SysId, s.Cursor, s.SysAudio, s.Mic, s.MicId, s.Adapter, s.Output, s.Matches); }
+        static string Sign(Settings s) { return string.Join("|", s.RecFps, s.RecHeight, s.RecQuality, s.RecH264, s.SysId, s.Cursor, s.SysAudio, s.OtherSound, s.Mic, s.MicId, s.Adapter, s.Output, s.Matches); }
         RecState State()
         {
             Recorder r = R; RecState s = new RecState { On = S.Replay, Saving = saving, Error = error, Game = game != null ? game.Name : "", Exe = game != null ? game.Exe : "", Last = last, Serial = serial, KeyError = keyError, Max = S.ReplayMin * 60, Seen = seen, Near = near, Making = makingGame };
-            if (r != null) { s.Frozen = r.Frozen; s.Running = r.Running || r.Frozen; s.Long = r.ManualFrom >= 0; s.LongFor = s.Long ? r.Now - r.ManualFrom : 0; s.Hidden = r.Hidden; s.Dir = r.Dir; s.Encoder = r.EncoderName ?? ""; s.Have = r.Available; s.Now = r.Now; s.Sys = r.SysLevel; s.Mic = r.MicLevel; s.Frames = r.FrameTimes; s.W = r.W; s.H = r.H; s.Match = r.MatchFor; } else s.Long = false; return s;
+            if (r != null) { s.Frozen = r.Frozen; s.Running = r.Running || r.Frozen; s.Long = r.ManualFrom >= 0; s.LongFor = s.Long ? r.Now - r.ManualFrom : 0; s.Hidden = r.Hidden; s.Dir = r.Dir; s.Encoder = r.EncoderName ?? ""; s.Have = r.Available; s.Now = r.Now; s.Sys = r.SysLevel; s.Mic = r.MicLevel; s.Frames = r.FrameTimes; double old = s.Now - s.Have; s.Marks = r.Marks.Where(x => x >= old).ToArray(); s.W = r.W; s.H = r.H; s.Match = r.MatchFor; } else s.Long = false; return s;
         }
 
         // ---------------- teclas, bandeja e fim ----------------
-        void Free_() { Native.UnregisterHotKey(Handle, 1); Native.UnregisterHotKey(Handle, 2); }
-        void Keys_() { Free_(); if (test) return; keyError = ""; if (!Teclas.Register(Handle, 1, S.HotSave)) keyError = S.HotSave; if (!Teclas.Register(Handle, 2, S.HotRec)) keyError = S.HotRec; }
-        protected override void WndProc(ref Message m) { if (m.Msg == 0x0312) { if ((int)m.WParam == 1) Clip(0, 0); else if ((int)m.WParam == 2) ToggleLong(); } else if (m.Msg == 0x16 && m.WParam != IntPtr.Zero) { Recorder r = R; R = null; if (r != null) r.Dispose(); } base.WndProc(ref m); }
+        void Free_() { Native.UnregisterHotKey(Handle, 1); Native.UnregisterHotKey(Handle, 2); Native.UnregisterHotKey(Handle, 3); }
+        void Keys_() { Free_(); if (test) return; keyError = ""; if (!Teclas.Register(Handle, 1, S.HotSave)) keyError = S.HotSave; if (!Teclas.Register(Handle, 2, S.HotRec)) keyError = S.HotRec; if (!Teclas.Register(Handle, 3, S.HotMark)) keyError = S.HotMark; }
+        protected override void WndProc(ref Message m) { if (m.Msg == 0x0312) { if ((int)m.WParam == 1) Clip(0, 0); else if ((int)m.WParam == 2) ToggleLong(); else if ((int)m.WParam == 3) Moment(); } else if (m.Msg == 0x16 && m.WParam != IntPtr.Zero) { Recorder r = R; R = null; if (r != null) r.Dispose(); } base.WndProc(ref m); }
         void Tray()
         {
             tray = new NotifyIcon { Text = "Klipa Recorder" }; using (Stream i = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("klipa.ico")) tray.Icon = new System.Drawing.Icon(i, SystemInformation.SmallIconSize); tray.Visible = true; tray.MouseClick += (o, e) => { if (e.Button == MouseButtons.Left) Canto(); }; tray.MouseDoubleClick += (o, e) => { if (e.Button == MouseButtons.Left) Window_(); };

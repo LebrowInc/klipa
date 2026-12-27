@@ -13,7 +13,7 @@ namespace Klipa
     /// <summary>Efeitos com programa próprio na placa (efeitos.hlsl). A lista vem de efeitos.txt, que o build tira do mesmo arquivo.</summary>
     public static class Efeitos
     {
-        public sealed class Item { public string Id, Name; public double Amt, At = 1.1; public bool Blur; }
+        public sealed class Item { public string Id, Name; public double Amt, At = 1.1; public bool Blur, Span; /* Span: o efeito acompanha a duração da caixinha */ }
         static readonly Dictionary<string, Item> by = new Dictionary<string, Item>(); public static readonly List<Item> All = new List<Item>();
         /// <summary>Título e chaves de cada grupo, já com os efeitos antigos, que moram em shaders.hlsl.</summary>
         public static readonly string[][] Groups = Load();
@@ -28,7 +28,7 @@ namespace Klipa
                     else if (l.StartsWith("//# "))
                     {
                         string[] p = l.Substring(4).Split('|'); Item i = new Item { Id = p[0].Trim(), Name = p[1].Trim(), Amt = double.Parse(p[2].Trim(), CultureInfo.InvariantCulture) };
-                        if (p.Length > 3) foreach (string x in p[3].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)) if (x == "b") i.Blur = true; else if (x[0] == '@') i.At = double.Parse(x.Substring(1), CultureInfo.InvariantCulture);
+                        if (p.Length > 3) foreach (string x in p[3].Split(new[] { ' ' }, StringSplitOptions.RemoveEmptyEntries)) if (x == "b") i.Blur = true; else if (x == "d") i.Span = true; else if (x[0] == '@') i.At = double.Parse(x.Substring(1), CultureInfo.InvariantCulture);
                         by.Add(i.Id, i); All.Add(i); r[r.Count - 1].Add(i.Id);
                     }
                 }

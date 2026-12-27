@@ -30,7 +30,7 @@ Get-FileHash .\Instalar-Klipa-Editor.exe
 
 - Vídeo, foto, música, voz e texto na mesma linha do tempo
 - Legendas automáticas em português e mais 24 línguas, feitas no seu computador, com 12 estilos e arquivos SRT
-- 178 filtros, 136 efeitos e 143 transições, separados por grupo
+- 178 filtros, 158 efeitos e 179 transições, separados por grupo
 - 73 textos prontos, 31 animações e músicas livres
 - Vertical, quadrado ou do tamanho que você quiser, até 8K
 - Câmera lenta lisa, vídeo ao contrário, quadro congelado, chroma key e estabilização
@@ -51,15 +51,16 @@ Get-FileHash .\Instalar-Klipa-Editor.exe
 - Guarda de 30 segundos a 1 hora e salva quando você aperta Alt+F10
 - Guarda a partida inteira: se você não salvou nenhum clipe, ela está lá depois
 - Fechou a janela, ele continua no cantinho, ao lado do relógio, com os últimos clipes
+- Marca um momento com Alt+F8, para achar a jogada depois sem procurar
 - Só grava com um jogo aberto, e para sozinho quando ele fecha
 - Esconde a sua tela se você sair do jogo
-- Guarda o som do jogo e a sua voz em faixas separadas
+- Guarda o jogo, os outros programas e a sua voz em faixas separadas, ou grava só o jogo
 - Grava em HEVC, com arquivos menores
 - Limite de espaço para os clipes e para as partidas
 
 ## Achou um problema ou teve uma ideia?
 
-[Conte aqui](../../issues/new/choose). Se for uma falha de segurança, veja [SECURITY.md](SECURITY.md).
+[Conte aqui](../../issues/new/choose). As ideias que já chegaram estão [nesta lista](../../issues?q=is%3Aopen+label%3Aideia+sort%3Areactions-%2B1-desc): deixe um 👍 nas que você também quer. Se for uma falha de segurança, veja [SECURITY.md](SECURITY.md).
 
 ## Privacidade
 

@@ -1,5 +1,5 @@
 // Efeitos do Klipa que têm programa próprio na placa de vídeo. O build corta este arquivo: o que vem antes da primeira linha "//#" é o começo comum,
-// e cada "//# chave | nome | força | b @1.1" vira um programa. "b" = precisa da imagem desfocada em t1; "@" = segundo do efeito que a amostra parada mostra. "//= grupo: chaves" abre um grupo e põe nele
+// e cada "//# chave | nome | força | b @1.1" vira um programa. "b" = precisa da imagem desfocada em t1; "d" = acompanha a duração da caixinha; "@" = segundo do efeito que a amostra parada mostra. "//= grupo: chaves" abre um grupo e põe nele
 // os efeitos antigos, que moram em shaders.hlsl. Chave publicada nunca muda de nome: projeto salvo depende dela.
 // Algumas ideias partiram de acervos livres (MIT): ISF-Files, da VIDVOX, e PixiJS Filters. As contas foram escritas para o Klipa.
 cbuffer C : register(b0) { float4 c[24]; };
@@ -21,6 +21,8 @@ float3 Sa(float3 k, float s) { return lerp(L(k).xxx, k, s); }
 float3 Te(float3 a, float3 b) { return 1 - (1 - saturate(a)) * (1 - saturate(b)); }
 float2 Ce(float2 u) { return (u - .5) * float2(asp, 1); } // do meio, com círculo redondo
 float2 De(float2 p) { return p / float2(asp, 1) + .5; }
+float2 Per(float2 p, float2 g) { return p / max(.2, 1 + dot(p, g)); } // plano inclinado na frente da câmera
+float gmod2(float k) { return k - 2 * floor(k * .5); }
 float Caixa(float2 p, float2 m, float r) { float2 q = abs(p) - m + r; return length(max(q, 0)) + min(max(q.x, q.y), 0) - r; }
 float Fi(float n) { return min(n, tam.y / 3.4); } // desenho fino abre em imagem pequena, senão vira borrão
 float Li(float d) { return saturate(.5 - d * tam.y); } // beirada lisa de uma distância
@@ -82,6 +84,73 @@ float4 E(float2 u)
 
 //# pulinho | Quadro pulando | .6
 float4 E(float2 u) { float k = floor(T * 12), j = step(.72, H(float2(k, 1))), z = floor(T / 1.7), t = frac(T / 1.7) * 1.7; float y = (H(float2(k, 2)) - .5) * .05 * j * f; float r = step(t, .28) * step(.35, H(float2(z, 8))) * pow(1 - t / .28, 2) * f; float2 q = float2(u.x + (H(float2(k, 4)) - .5) * .006 * f, frac(u.y + y + r)); float4 o = P(q); float l = min(q.y, 1 - q.y); o.rgb *= lerp(1, smoothstep(0, .012, l), step(.001, r + abs(y))); return o; }
+
+//= Câmera:
+//# camgira | Câmera girando | .6
+float4 E(float2 u) { float2 p = Ce(u) / (1 + .12 * f); float a = T * lerp(.25, 2.2, f), g = H(u * tam); float4 s = 0; [loop] for (int i = 0; i < 10; i++) s += M(De(Gira(p, a + ((i + g) / 10 - .5) * .05 * f))); return s / 10; }
+
+//# giroritmo | Giro no ritmo | .7 | @.93
+float4 E(float2 u) { float g = H(u * tam); float4 s = 0; [loop] for (int i = 0; i < 18; i++) { float t = T + ((i + g) / 18 - .5) * .035, k = floor(t), x = frac(t), e = x < .5 ? 0 : (x - .5) * 2; e = e * e * e * (e * (e * 6 - 15) + 10); s += M(De(Gira(Ce(u), (gmod2(k) < .5 ? 1 : -1) * e * 2 * PI) / (1 + .45 * f * sin(PI * e)))); } return s / 18; }
+
+//# giratranco | Tranco de giro | .7 | @1.06
+float4 E(float2 u) { float g = H(u * tam); float4 s = 0; [loop] for (int i = 0; i < 12; i++) { float t = T + (i + g) / 12 * .03, k = floor(t * 2), x = frac(t * 2) / 2, e = exp(-x * 9) * cos(x * 26); s += M(De(Gira(Ce(u), (gmod2(k) < .5 ? 1 : -1) * .30 * f * e) / (1 + .20 * f * exp(-x * 8)))); } return s / 12; }
+
+//# balanco3d | Balanço 3D | .6
+float4 E(float2 u) { float2 d = float2(sin(T * 1.35), .7 * sin(T * 1.75 + 1)) * .42 * f; return M(De(Per(Ce(u), d) * (1 - .10 * f) + d * .10)); }
+
+//# orbita3d | Órbita lenta | .6
+float4 E(float2 u) { float a = T * 1.1; float2 d = float2(cos(a), sin(a)) * .38 * f; return M(De(Per(Gira(Ce(u), d.x * .10), d) / (1 + .14 * f) - d * .09)); }
+
+//# drone | Drone | .6
+float4 E(float2 u) { float2 p = Gira(Ce(u), sin(T * .55) * .06 * f + (Ru(float2(T * 1.3, 4)) - .5) * .02 * f); p = Per(p, float2(sin(T * .55) * .16, -.34) * f) / (1 + (.20 + .07 * sin(T * .4)) * f); return M(De(p + float2(sin(T * .38) * .07, sin(T * .6) * .035) * f)); }
+
+//# ombro | Câmera no ombro | .6
+float4 E(float2 u) { float2 d = float2(Ru(float2(T * 1.4, 2)) - .5 + (Ru(float2(T * 5, 6)) - .5) * .22, Ru(float2(T * 1.6, 12)) - .5 + (Ru(float2(T * 6, 17)) - .5) * .25 + .12 * sin(T * 1.9)) * .085 * f; return M(De(Gira(Ce(u), (Ru(float2(T * 1.1, 23)) - .5) * .075 * f) / (1 + .10 * f) + d)); }
+
+//# correndo | Correndo | .6
+float4 E(float2 u) { float g = H(u * tam); float4 s = 0; [loop] for (int i = 0; i < 10; i++) { float t = (T + (i + g) / 10 * .022) * 8.6, b = abs(sin(t)); float2 d = float2(sin(t) * .035, (b * b - .5) * .075) + (float2(Ru(float2(t * .8, 1)), Ru(float2(t * .8, 7))) - .5) * .03; s += M(De(Gira(Ce(u), sin(t) * .035 * f) / (1 + .16 * f) + d * f)); } return s / 10; }
+
+//# veiculo | Dentro do carro | .6
+float4 E(float2 u) { float g = H(u * tam), h = pow(Ru(float2(T * 1.7, 40)), 4) * 1.6; float4 s = 0; [loop] for (int i = 0; i < 8; i++) { float t = T + (i + g) / 8 * .02; float2 d = float2((Ru(float2(t * 24, 3)) - .5) * .009, (Ru(float2(t * 28, 5)) - .5) * (.014 + .05 * h) + (Ru(float2(t * 2.4, 8)) - .5) * .05); s += M(De(Gira(Ce(u), (Ru(float2(t * 1.6, 13)) - .5) * .045 * f) / (1 + .08 * f) + d * f)); } return s / 8; }
+
+//# explosao | Explosão | .8 | d @.13
+float4 E(float2 u) { float e = exp(-T * 3.4) * f, g = H(u * tam); float4 s = 0; float3 w = 0; [loop] for (int i = 0; i < 16; i++) { float x = (i + g) / 16, t = T + x * .03; float2 d = float2(sin(t * 63) + .5 * sin(t * 97), cos(t * 55) + .5 * sin(t * 81)) * .045 * e; float3 k = max(0, float3(1.5 - 2 * x, 1, 2 * x - .5)); float4 c = M(De(Gira(Ce(u), sin(t * 41) * .05 * e) / (1 + e * (.12 + .20 * x)) + d)); s += float4(c.rgb * k, c.a); w += k; } s.rgb /= w; s.a /= 16; s.rgb += s.a * .55 * exp(-T * 14) * f; return s; }
+
+//# zoomfoco | Zoom de ênfase | .6 | d @1.1
+float4 E(float2 u) { float g = H(u * tam); float4 s = 0; [loop] for (int i = 0; i < 10; i++) { float t = T + (i + g) / 10 * .025, a = saturate(t / .38), b = saturate((dur - t) / .30); a = 1 - pow(1 - a, 4) * cos(a * 5); b = b * b * (3 - 2 * b); s += M(De(Ce(u) / (1 + .75 * f * a * b))); } return s / 10; }
+
+//# aproxima | Aproximação lenta | .5 | d @2.6
+float4 E(float2 u) { return P(lerp(u, .5, 1 - 1 / (1 + .6 * f * saturate(T / max(dur, .1))))); }
+
+//# afasta | Recuo lento | .5 | d @.3
+float4 E(float2 u) { return P(lerp(u, .5, 1 - 1 / (1 + .6 * f * (1 - saturate(T / max(dur, .1)))))); }
+
+//# trilho | Trilho lateral | .5 | d @2.6
+float4 E(float2 u) { float k = .22 * f, x = saturate(T / max(dur, .1)) * 2 - 1; return P((u - .5) * (1 - k) + .5 + float2(x * k * .5, 0)); }
+
+//# vertigem | Vertigem | .7 | d @1.6
+float4 E(float2 u) { float k = .5 - .5 * cos(2 * PI * saturate(T / max(dur, .1))); float2 p = Ce(u); return M(De(p * (1 + 1.3 * f * k * dot(p, p)) / (1 + .35 * f * k))); }
+
+//# holandes | Ângulo inclinado | .6 | d @1.1
+float4 E(float2 u) { float k = saturate(T / .7), z = saturate((dur - T) / .5); k = 1 - pow(1 - k, 4); z = z * z * (3 - 2 * z); k *= z; return M(De(Gira(Ce(u), .42 * f * k) / (1 + .34 * f * k))); }
+
+//# multicam | Cortes de câmera | .7 | @1.6
+float4 E(float2 u) { float k = floor(T / .9), x = frac(T / .9), h = H(float2(k, 4)), n = fmod(k, 4); float2 c = n < 1 ? float2(0, 0) : n < 2 ? float2(-.17, -.04) : n < 3 ? float2(.18, .03) : float2(0, -.10); float z = n < 1 ? 1.03 : n < 2 ? 1.75 : n < 3 ? 1.5 : 2.2, a = n < 1 ? 0 : (h - .5) * .16; z = lerp(1, z + x * .05, f); return M(De(Gira(Ce(u), a * f) / z + c * f * (1 - 1 / z) * 2)); }
+
+//# buscafoco | Foco automático | .7 | b @.15
+float4 E(float2 u) { float t = fmod(T, 2.8), k = exp(-t * 2.2) * abs(cos(t * 5.2)) * smoothstep(0, .12, t) * f * 1.25; k = saturate(k); float2 q = lerp(u, .5, .05 * k); float g = H(u * tam) * 6.283; float4 s = 0; [loop] for (int i = 0; i < 16; i++) { float r = sqrt((i + .5) / 16) * .020 * k, a = i * 2.399963 + g; s += P(q + r * float2(cos(a) / asp, sin(a))); } return lerp(s / 16, B(q), k * k * .8); }
+
+//# exposicao | Exposição automática | .7 | @.2
+float4 E(float2 u) { float4 k = P(u); float t = fmod(T, 3.2), e = exp(-t * 1.9) * cos(t * 2.6) * f; k.rgb *= exp2(e * 2.1); float3 c = k.rgb; k.rgb = lerp(c, 1 - exp(-c * 1.25), saturate(e)); return k; }
+
+//# gelatina | Obturador rolante | .6
+float4 E(float2 u) { float t = T + u.y * .085; float2 d = float2(sin(t * 21) * .030 + sin(t * 34) * .012, sin(t * 27) * .010) * f; return M(lerp(u, .5, .06 * f) + d); }
+
+//# cameraacao | Câmera de ação | .6
+float4 E(float2 u) { float2 p = Ce(u); float r = dot(p, p); float2 d = float2(Ru(float2(T * 5, 3)) - .5, Ru(float2(T * 6, 9)) - .5) * .022 * f; p = Gira(p, (Ru(float2(T * 3, 15)) - .5) * .04 * f) * (1 + .75 * f * r) / (1 + .42 * f); float2 q = De(p) + d; float4 k = M(q); float3 v = (M(q + float2(px.x, 0) * 1.5).rgb + M(q - float2(px.x, 0) * 1.5).rgb + M(q + float2(0, px.y) * 1.5).rgb + M(q - float2(0, px.y) * 1.5).rgb) / 4; k.rgb = Sa(k.rgb + (k.rgb - v) * .8 * f, 1 + .25 * f) * (1 - .30 * f * smoothstep(.3, 1.1, r)); return k; }
+
+//# olhomagico | Olho mágico | .8
+float4 E(float2 u) { float2 p = Ce(u); float R = lerp(1.05, .47, f), r = length(p) / R; float4 k = P(De(p * lerp(1, .62 + .95 * r * r, f))); float m = saturate((1 - r) * R * tam.y * .12); k.rgb *= m * (1 - .55 * pow(saturate(r), 5)); k.rgb += float3(.10, .09, .08) * exp(-abs(r - 1.03) * 60) * k.a * f; return k; }
 
 //= Lente e foco: focus tilt blur
 //# bokeh | Bokeh | .6

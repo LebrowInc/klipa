@@ -23,7 +23,7 @@ namespace Klipa
     /// <summary>Barra de andamento: o rastro do logo avançando até o fim.</summary>
     public sealed class Faixa : Grid
     {
-        readonly Border ink = new Border { Background = Logo.Luz, BorderBrush = Logo.Creme, BorderThickness = new Thickness(0, 0, 3, 0), HorizontalAlignment = HorizontalAlignment.Left }; double v;
+        readonly Border ink = new Border { Background = Logo.Luz, BorderBrush = Logo.Claro, BorderThickness = new Thickness(0, 0, 3, 0), HorizontalAlignment = HorizontalAlignment.Left }; double v;
         public Faixa(double tall) { Height = tall; ClipToBounds = true; SetResourceReference(BackgroundProperty, "Raise"); Children.Add(ink); SizeChanged += delegate { Value = v; }; }
         public double Value { get { return v; } set { v = value; ink.Width = Math.Max(3, ActualWidth * v); } }
     }
