@@ -106,6 +106,27 @@ namespace Klipa
         public static void K(DrawingContext d, double x, double y, double h, Brush[] cor, Pen aro = null) { Geometry[] g = Chapas(x, y, h); for (int i = 0; i < 3; i++) d.DrawGeometry(cor[i], aro, g[i]); }
     }
 
+    /// <summary>O K em movimento: a haste sobe, os dois braços se desdobram do meio e uma luz passa.</summary>
+    public sealed class KVivo : FrameworkElement
+    {
+        static readonly DependencyProperty FaseProperty = DependencyProperty.Register("Fase", typeof(double), typeof(KVivo), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender)), LuzProperty = DependencyProperty.Register("Luz", typeof(double), typeof(KVivo), new FrameworkPropertyMetadata(0.0, FrameworkPropertyMetadataOptions.AffectsRender));
+        static double Parte(double f, double a, double b) { double t = Math.Max(0, Math.Min(1, (f - a) / (b - a))); return 1 - Math.Pow(1 - t, 3); }
+        protected override void OnRender(DrawingContext d)
+        {
+            double h = Math.Min(ActualHeight, ActualWidth), x = (ActualWidth - h * 89 / 90) / 2, y = (ActualHeight - h) / 2, f = (double)GetValue(FaseProperty), l = (double)GetValue(LuzProperty); Geometry[] g = Dobra.Chapas(x, y, h); double[] q = { Parte(f, 0, .5), Parte(f, .5, 1), Parte(f, .25, .75) }, eixo = { y + h, y + h / 2, y + h / 2 };
+            for (int i = 0; i < 3; i++) if (q[i] > .001) { d.PushTransform(new ScaleTransform(1, q[i], 0, eixo[i])); d.DrawGeometry(Dobra.Aco[i], null, g[i]); d.Pop(); }
+            if (l <= 0 || l >= 1) return; double c = -.4 + 1.8 * l; LinearGradientBrush b = new LinearGradientBrush { StartPoint = new Point(0, 0), EndPoint = new Point(1, .5) }; b.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), c - .22)); b.GradientStops.Add(new GradientStop(Color.FromArgb(235, 255, 255, 255), c)); b.GradientStops.Add(new GradientStop(Color.FromArgb(0, 255, 255, 255), c + .22)); GeometryGroup t = new GeometryGroup { FillRule = FillRule.Nonzero }; foreach (Geometry e in g) t.Children.Add(e); d.DrawGeometry(b, null, t);
+        }
+        static DoubleAnimationUsingKeyFrames Linha(double total, params double[] p) { DoubleAnimationUsingKeyFrames k = new DoubleAnimationUsingKeyFrames { Duration = TimeSpan.FromMilliseconds(total) }; for (int i = 0; i < p.Length; i += 2) k.KeyFrames.Add(new LinearDoubleKeyFrame(p[i + 1], KeyTime.FromTimeSpan(TimeSpan.FromMilliseconds(p[i])))); return k; }
+        /// <summary>Desdobra uma vez, a luz passa, e avisa.</summary>
+        public void Abre(Action depois) { if (!SystemParameters.ClientAreaAnimation) { Parado(); Dispatcher.BeginInvoke(DispatcherPriority.Background, depois); return; } DoubleAnimationUsingKeyFrames a = Linha(1500, 0, 0, 200, 0, 1000, 1, 1500, 1); a.Completed += delegate { depois(); }; BeginAnimation(LuzProperty, Linha(1500, 0, 0, 850, 0, 1450, 1)); BeginAnimation(FaseProperty, a); }
+        /// <summary>Já aberto, a luz passa, dobra e desdobra, sem parar: é o andamento.</summary>
+        public void Repete() { if (!SystemParameters.ClientAreaAnimation) { Parado(); return; } DoubleAnimationUsingKeyFrames f = Linha(2600, 0, 1, 1000, 1, 1600, 0, 1800, 0, 2600, 1), l = Linha(2600, 0, 0, 200, 0, 900, 1, 2600, 1); f.RepeatBehavior = l.RepeatBehavior = RepeatBehavior.Forever; BeginAnimation(FaseProperty, f); BeginAnimation(LuzProperty, l); }
+        public void Parado() { BeginAnimation(FaseProperty, null); BeginAnimation(LuzProperty, null); SetValue(FaseProperty, 1.0); }
+        /// <summary>Para num ponto do movimento: só para as fotos de teste.</summary>
+        public void Congela(double fase, double luz) { BeginAnimation(FaseProperty, null); BeginAnimation(LuzProperty, null); SetValue(FaseProperty, fase); SetValue(LuzProperty, luz); }
+    }
+
     /// <summary>O nome do Klipa, com o K dobrado na frente, ou outro nome na mesma letra.</summary>
     public sealed class Logo : FrameworkElement
     {

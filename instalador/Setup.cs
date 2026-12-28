@@ -67,15 +67,15 @@ static class Setup
     /// <summary>Quem nos chamou está fechando: espera ele sair, para o arquivo ficar livre.</summary>
     static void Leaving() { if (old == 0) return; try { using (Process p = Process.GetProcessById(old)) p.WaitForExit(60000); } catch (ArgumentException) { } catch (InvalidOperationException) { } old = 0; }
     /// <summary>A atualização pedida dentro do programa: sem escolhas, e ele abre de novo no fim.</summary>
-    static Tela Renew()
+    static Tela Renew(bool foto = false)
     {
-        Tela w = new Tela(); Titulo t = new Titulo("Atualizando", 58); TextBlock p = Say("O " + mine.Name + " abre sozinho.", 17, soft); Button go = null, no = B("Fechar", false, delegate { w.Close(); }); bool busy = false; w.Closing += (o, e) => { if (busy) e.Cancel = true; }; Action run = null;
+        Tela w = new Tela(true); KVivo viva = new KVivo { Width = 132, Height = 132, HorizontalAlignment = HorizontalAlignment.Center }; TextBlock t = Say("Atualizando", 26, paper), p = Say("O " + mine.Name + " abre sozinho.", 16, soft); t.TextAlignment = p.TextAlignment = TextAlignment.Center; Button go = null, no = B("Voltar ao Klipa", false, delegate { w.Close(); }); bool busy = false, falhou = false; w.Closed += delegate { /* não deu: a versão de antes continua no lugar, e a pessoa volta para ela */ if (falhou) Again(); }; w.Closing += (o, e) => { if (busy) e.Cancel = true; }; Action run = null;
         run = delegate
         {
-            busy = true; t.Text = "Atualizando"; p.Text = "O " + mine.Name + " abre sozinho."; p.Foreground = soft; go.Visibility = no.Visibility = Visibility.Collapsed; Exception bad = null;
-            Thread h = new Thread(delegate () { try { Leaving(); Install(false, Boots()); } catch (Exception e) { bad = e; } w.Dispatcher.BeginInvoke(new Action(delegate { busy = false; if (bad == null) { Again(); w.Close(); return; } t.Text = "Não atualizou"; p.Text = bad.Message; p.Foreground = wrong; go.Visibility = no.Visibility = Visibility.Visible; })); }); h.SetApartmentState(ApartmentState.STA); h.IsBackground = true; h.Start();
+            busy = true; falhou = false; t.Text = "Atualizando"; p.Text = "O " + mine.Name + " abre sozinho."; p.Foreground = soft; go.Visibility = no.Visibility = Visibility.Collapsed; viva.Repete(); if (foto) return; Exception bad = null; Stopwatch conta = Stopwatch.StartNew();
+            Thread h = new Thread(delegate () { try { Leaving(); Install(false, Boots()); /* uma volta inteira do K, para não ser um pisca */ int falta = 2600 - (int)conta.ElapsedMilliseconds; if (falta > 0) Thread.Sleep(falta); } catch (Exception e) { bad = e; } w.Dispatcher.BeginInvoke(new Action(delegate { busy = false; if (bad == null) { Again(); w.Close(); return; } falhou = true; viva.Parado(); t.Text = "Não atualizou"; p.Text = bad.Message; p.Foreground = wrong; go.Visibility = no.Visibility = Visibility.Visible; })); }); h.SetApartmentState(ApartmentState.STA); h.IsBackground = true; h.Start();
         };
-        go = B("Tentar de novo", true, delegate { run(); }); go.IsDefault = true; w.Put(Face(), Low(t, 20), Low(p, 12), Low(go, 28), no); go.Visibility = no.Visibility = Visibility.Collapsed; w.ContentRendered += delegate { run(); }; return w;
+        go = B("Tentar de novo", true, delegate { run(); }); go.IsDefault = true; w.Put(viva, Low(t, 34), Low(p, 8), Low(go, 22), no); go.Visibility = no.Visibility = Visibility.Collapsed; w.ContentRendered += delegate { run(); }; return w;
     }
     /// <summary>Numa pasta de teste, só abre com a pasta de dados de teste: nunca com os dados da pessoa.</summary>
     static void Again() { if (system || data != null) Process.Start(new ProcessStartInfo(mine.Exe, data == null ? "" : "--dados \"" + data + "\"") { UseShellExecute = false, WorkingDirectory = Dir }).Dispose(); }
@@ -89,10 +89,11 @@ static class Setup
             // a janela primeiro: enquanto ela está aberta, religa o motor sozinha
             foreach (Process w in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(mine.File))) { try { if (string.Equals(w.MainModule.FileName, mine.Exe, StringComparison.OrdinalIgnoreCase) && w.CloseMainWindow()) w.WaitForExit(4000); } catch (Exception) { } w.Dispose(); }
             // numa pasta de teste, só fala com o motor se vier a pasta de dados dele: sem isso o pedido iria para o Recorder da pessoa
-            if (system || data != null) try { using (Process q = Process.Start(new ProcessStartInfo(mine.Exe, "--sair" + (data == null ? "" : " --dados \"" + data + "\"")) { UseShellExecute = false })) q.WaitForExit(12000); } catch (Exception) { } for (int n = 0; n < 30 && mine.Running(); n++) Thread.Sleep(100);
+            bool livre = false; if (system || data != null) try { using (Process q = Process.Start(new ProcessStartInfo(mine.Exe, "--sair" + (data == null ? "" : " --dados \"" + data + "\"")) { UseShellExecute = false })) livre = q.WaitForExit(12000) && q.ExitCode == 0; } catch (Exception) { } for (int n = 0; n < 30 && mine.Running(); n++) { /* o motor já saiu com calma. O que sobra é o cantinho escondido, que até a 0.24 não saía junto e não guarda nada */ if (livre && n >= 5) Sobras(); Thread.Sleep(100); }
         }
-        if (mine.Running()) throw new Exception("O " + mine.Name + " está aberto. Feche ele e tente de novo.");
+        if (mine.Running()) throw new Exception(mine == recorder ? "O Klipa Recorder não fechou a tempo. Tente de novo." : "O " + mine.Name + " está aberto. Feche ele e tente de novo.");
     }
+    static void Sobras() { foreach (Process p in Process.GetProcessesByName(Path.GetFileNameWithoutExtension(mine.File))) { try { if (string.Equals(p.MainModule.FileName, mine.Exe, StringComparison.OrdinalIgnoreCase)) { p.Kill(); p.WaitForExit(2000); } } catch (Exception) { } p.Dispose(); } }
     static bool Has(string res) { return Assembly.GetExecutingAssembly().GetManifestResourceInfo(res) != null; }
     static void Put(string res, string to) { string tmp = to + ".novo"; using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream(res)) using (FileStream f = File.Create(tmp)) s.CopyTo(f); if (File.Exists(to)) File.Replace(tmp, to, null); else File.Move(tmp, to); }
     static string Papers { get { return Path.Combine(Dir, "Licenças.txt"); } }
@@ -142,13 +143,15 @@ static class Setup
     /// <summary>A janela do instalador: a arte do Klipa à esquerda e uma coluna só de escolhas à direita. Prateada, acende quando termina.</summary>
     sealed class Tela : Window
     {
-        const int W_ = 1000, H_ = 620; readonly Fundo back = new Fundo(false); public readonly StackPanel Col = new StackPanel { Width = 384, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 26, 52, 0) }; public string Luz { get { return back.Key; } }
-        public Tela()
+        readonly int W_ = 1000, H_ = 620; readonly Fundo back = new Fundo(false); public readonly StackPanel Col = new StackPanel { Width = 384, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 26, 52, 0) }; public string Luz { get { return back.Key; } }
+        /// <param name="curta">só o K se dobrando, numa janela pequena: a atualização pedida dentro do programa</param>
+        public Tela(bool curta = false)
         {
+            if (curta) { W_ = 460; H_ = 420; Col.HorizontalAlignment = HorizontalAlignment.Center; Col.Margin = new Thickness(0, 20, 0, 0); }
             using (Stream s = Assembly.GetExecutingAssembly().GetManifestResourceStream("klipa.ico")) Icon = BitmapFrame.Create(s, BitmapCreateOptions.None, BitmapCacheOption.OnLoad); Title = "Klipa"; /* em tela pequena, a janela encolhe inteira */ double k = Math.Min(1, Math.Min(SystemParameters.WorkArea.Width * .96 / W_, SystemParameters.WorkArea.Height * .96 / H_)); Width = W_ * k; Height = H_ * k; ResizeMode = ResizeMode.CanMinimize; WindowStartupLocation = WindowStartupLocation.CenterScreen; Background = black; FontFamily = Letra.Texto; FontWeight = FontWeights.SemiBold; UseLayoutRounding = true;
             WindowChrome.SetWindowChrome(this, new WindowChrome { CaptionHeight = 64 * k, ResizeBorderThickness = new Thickness(0), GlassFrameThickness = new Thickness(0, 0, 0, 1), CornerRadius = new CornerRadius(0), UseAeroCaptionButtons = false });
             StackPanel r = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Right, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(0, 12, 12, 0) }; foreach (string g in new[] { "\uE921", "\uE8BB" }) { bool min = g == "\uE921"; Button b = new Button { Content = new TextBlock { Text = g, FontFamily = new FontFamily("Segoe Fluent Icons, Segoe MDL2 Assets"), FontSize = 11, Foreground = paper }, Width = 42, Height = 34, Template = cap, FocusVisualStyle = null, Focusable = false }; AutomationProperties.SetName(b, min ? "Minimizar" : "Fechar"); WindowChrome.SetIsHitTestVisibleInChrome(b, true); b.Click += delegate { if (min) WindowState = WindowState.Minimized; else Close(); }; r.Children.Add(b); }
-            Grid all = new Grid { Background = black }; all.Children.Add(back); all.Children.Add(Col); all.Children.Add(r); TextBlock by = Say("Criado por " + Logo.Autor, 14, soft); by.Width = 384; by.HorizontalAlignment = HorizontalAlignment.Right; by.VerticalAlignment = VerticalAlignment.Bottom; by.Margin = new Thickness(0, 0, 52, 24); all.Children.Add(by); if (k < 1) all.LayoutTransform = new ScaleTransform(k, k); Content = all; PreviewKeyDown += (o, e) => { if (e.Key == System.Windows.Input.Key.Escape) Close(); }; Acender(false);
+            Grid all = new Grid { Background = black }; all.Children.Add(back); all.Children.Add(Col); all.Children.Add(r); TextBlock by = Say("Criado por " + Logo.Autor, 14, soft); by.Width = 384; by.HorizontalAlignment = HorizontalAlignment.Right; by.VerticalAlignment = VerticalAlignment.Bottom; by.Margin = new Thickness(0, 0, 52, 24); if (!curta) all.Children.Add(by); if (k < 1) all.LayoutTransform = new ScaleTransform(k, k); Content = all; PreviewKeyDown += (o, e) => { if (e.Key == System.Windows.Input.Key.Escape) Close(); }; if (!curta) Acender(false);
         }
         public void Acender(bool on) { string k = on ? "acesa" : "prata"; Arte.Pedir(k, false, () => new[] { Arte.K(W_ * 2, H_ * 2, 700, 190, 270, on, on ? 1 : .8, 0, .8) }, a => back.Mostrar(k, a[0])); }
         /// <summary>Troca o que está na coluna, com uma passagem curta.</summary>
@@ -177,7 +180,7 @@ static class Setup
     /// <summary>Fotos das telas para conferir o desenho, sem instalar nada.</summary>
     static int Photos(string to)
     {
-        Application app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; Func<Tela>[] all = { Choose, delegate { Tela w = Choose(); Done(w, false); return w; }, Bye }; string[] luz = { "prata", "acesa", "prata" };
+        Application app = new Application { ShutdownMode = ShutdownMode.OnExplicitShutdown }; Func<Tela>[] all = { Choose, delegate { Tela w = Choose(); Done(w, false); return w; }, Bye, delegate { return Renew(true); } }; string[] luz = { "prata", "acesa", "prata", null };
         for (int n = 0; n < all.Length; n++)
         {
             Tela w = all[n](); w.WindowStartupLocation = WindowStartupLocation.Manual; w.Left = -6000; w.ShowActivated = false; w.ShowInTaskbar = false; w.Show(); Stopwatch s = Stopwatch.StartNew(); while (s.ElapsedMilliseconds < 5000 && (w.Luz != luz[n] || s.ElapsedMilliseconds < 1100)) { w.Dispatcher.Invoke(new Action(delegate { }), System.Windows.Threading.DispatcherPriority.ContextIdle); Thread.Sleep(20); }
