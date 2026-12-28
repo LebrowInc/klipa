@@ -14,7 +14,7 @@ Corta, monta e exporta seus vídeos.
 
 Salva os últimos minutos do jogo com um botão, e guarda a partida inteira.
 
-São independentes: baixe um ou os dois. Quando sai versão nova, o próprio programa avisa e se atualiza. Com os dois instalados, os clipes do Recorder aparecem no Editor.
+São independentes: baixe um ou os dois. Quando sai versão nova, uma setinha aparece ao lado do minimizar; se você quiser, o programa se atualiza sozinho. Com os dois instalados, os clipes do Recorder aparecem no Editor.
 
 Windows 10 (1903 ou mais novo) ou 11, 64 bits. Não pede senha de administrador.
 

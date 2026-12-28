@@ -17,9 +17,9 @@ Instalação silenciosa: `Instalar-Klipa-Editor.exe --quieto [--pasta <pasta>]`.
 
 ## Atualização
 
-`src/Novo.cs` procura, baixa e confere; `src/NovoCartao.cs` é o cartão, igual nos dois programas. A pergunta é um `HEAD` em `releases/latest`: o GitHub responde com o endereço da última versão, e só vale um endereço desta página com três números, maior que a versão de agora. O instalador vem por HTTPS e é conferido com o `SHA256.txt` da mesma versão, ao chegar e de novo na hora de abrir. Isso garante que o arquivo chegou inteiro; não é uma assinatura, então a segurança dele é a da conta do GitHub. Toda versão publicada precisa dos dois instaladores e do `SHA256.txt`.
+`src/Novo.cs` procura, baixa e confere; `src/NovoCartao.cs` tem o botão com a setinha, ao lado do minimizar, e a tela que ele abre, iguais nos dois programas. A seta se mexe por nove segundos, uma vez por versão, e depois fica parada. A pergunta é um `HEAD` em `releases/latest`: o GitHub responde com o endereço da última versão, e só vale um endereço desta página com três números, maior que a versão de agora. O instalador vem por HTTPS e é conferido com o `SHA256.txt` da mesma versão, ao chegar e de novo na hora de abrir. Isso garante que o arquivo chegou inteiro; não é uma assinatura, então a segurança dele é a da conta do GitHub. Toda versão publicada precisa dos dois instaladores e do `SHA256.txt`.
 
-O instalador recebe `--atualizar --espera <processo>`: espera o programa fechar, troca e abre de novo. Com `--quieto` no lugar, troca em silêncio, para quem escolheu "Quando eu fechar". "Agora não" descansa três dias, só para aquela versão. Uma cópia fora da pasta de instalação não procura sozinha, e o motor do Recorder nunca procura.
+O instalador recebe `--atualizar --espera <processo>`: espera o programa fechar, troca e abre de novo. Com `--quieto` no lugar, troca em silêncio, para quem escolheu "Quando eu fechar". Com "Atualizar sozinho", que vem desligado, o instalador é baixado em silêncio e entra do mesmo jeito, ao fechar. Antes de reiniciar, o Editor guarda o projeto no backup, sem tocar no arquivo da pessoa, e o abre de novo na mesma hora do vídeo. Uma cópia fora da pasta de instalação não procura sozinha, e o motor do Recorder nunca procura.
 
 ## Segurança
 

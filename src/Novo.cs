@@ -1,4 +1,4 @@
-// Versão nova: pergunta ao GitHub qual é a última, baixa o instalador se a pessoa quiser, confere e abre. Nada é baixado sem um clique.
+// Versão nova: pergunta ao GitHub qual é a última, baixa o instalador, confere e abre. Só baixa com um clique ou se a pessoa ligou Atualizar sozinho.
 using System;
 using System.Diagnostics;
 using System.IO;
@@ -87,9 +87,10 @@ namespace Klipa
         internal static void Zera() { agora = Passo.Nada; Versao = null; Erro = null; sum = null; }
 
         // ---- quando avisar ----
-        static string Dia(int mais) { return DateTime.Today.AddDays(mais).ToString("yyyy-MM-dd"); }
-        /// <summary>"Agora não" vale por três dias, e só para aquela versão.</summary>
-        public static bool Calado(Settings s) { string[] p = (s.NewsAfter ?? "").Split(' '); return p.Length == 2 && Versao != null && p[0] == Versao.ToString() && string.CompareOrdinal(Dia(0), p[1]) < 0; }
-        public static void Depois(Settings s) { s.NewsAfter = Versao + " " + Dia(3); }
+        /// <summary>A pessoa já soube desta versão? Então o botão fica quieto.</summary>
+        public static bool Visto(Settings s) { return Versao != null && (s.NewsAfter ?? "").Split(' ')[0] == Versao.ToString(); }
+        public static void Ver(Settings s) { s.NewsAfter = "" + Versao; }
+        /// <summary>A página que conta o que mudou.</summary>
+        public static string Pagina { get { return Base + "/tag/v" + Versao; } }
     }
 }

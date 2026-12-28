@@ -259,9 +259,21 @@ namespace Klipa
             if (S.AutoSave && FilePath != null) try { KeepOld(FilePath); Write(FilePath); Dirty = false; ClearRecovery(); backed = null; if (FileChanged != null) FileChanged(); return; } catch (Exception e) { Log.Write("salvar sozinho", e); }
             try { string now = P.ToJson(); if (now == backed) return; Directory.CreateDirectory(Log.Dir); Write(Recovery); if (FilePath != null) File.WriteAllText(RecoveryOf, FilePath, Encoding.UTF8); else File.Delete(RecoveryOf); backed = now; Versoes.Step(Key, now); } catch (Exception e) { Log.Write("backup", e); }
         }
-        string backed;
+        string backed; static string Volta_ { get { return Path.Combine(Log.Dir, "voltar.txt"); } }
+        /// <summary>O programa vai reiniciar sozinho: guarda tudo, até o que não foi salvo, para voltar como estava. O arquivo da pessoa não é tocado.</summary>
+        public bool Guarda()
+        {
+            try { if (before != null) return false; Directory.CreateDirectory(Log.Dir); if (FilePath == null && !P.All.Any() && P.Media.Count == 0) { ClearRecovery(); return true; } Write(Recovery); if (FilePath != null) File.WriteAllText(RecoveryOf, FilePath, Encoding.UTF8); else File.Delete(RecoveryOf); File.WriteAllText(Volta_, (Dirty ? "1|" : "0|") + Time.ToString("R", System.Globalization.CultureInfo.InvariantCulture) + "|" + Novo.Atual); return true; } catch (Exception e) { Log.Write("guardar para reiniciar", e); return false; }
+        }
+        /// <summary>A versão que guardou era outra? Só então o Klipa diz que foi atualizado.</summary>
+        public bool Trocou { get; private set; }
+        /// <summary>Traz de volta o que Guarda deixou. Falso se não havia nada.</summary>
+        public bool Voltar()
+        {
+            try { if (!File.Exists(Volta_)) return false; string[] v = File.ReadAllText(Volta_).Split('|'); File.Delete(Volta_); Trocou = v.Length > 2 && v[2] != Novo.Atual.ToString(); if (!HasRecovery) return false; Recover(); if (v[0] == "0") { Dirty = false; ClearRecovery(); if (FileChanged != null) FileChanged(); } double t; if (v.Length > 1 && double.TryParse(v[1], System.Globalization.NumberStyles.Float, System.Globalization.CultureInfo.InvariantCulture, out t)) Seek(t); return true; } catch (Exception e) { Log.Write("voltar ao projeto", e); return false; }
+        }
         public static bool HasRecovery { get { return File.Exists(Recovery); } }
-        public static void ClearRecovery() { try { File.Delete(Recovery); File.Delete(RecoveryOf); } catch (Exception e) { if (!(e is DirectoryNotFoundException)) Log.Write("limpar backup", e); } }
+        public static void ClearRecovery() { try { File.Delete(Recovery); File.Delete(RecoveryOf); File.Delete(Volta_); } catch (Exception e) { if (!(e is DirectoryNotFoundException)) Log.Write("limpar backup", e); } }
         public void Recover() { string of = null; try { if (File.Exists(RecoveryOf)) of = File.ReadAllText(RecoveryOf, Encoding.UTF8); if (of != null && !File.Exists(of)) of = null; } catch (Exception e) { Log.Write("de quem era o backup", e); } Load(Project.FromJson(File.ReadAllText(Recovery, Encoding.UTF8), of), of); Dirty = true; if (FileChanged != null) FileChanged(); }
         public bool Open(string path) { try { Known(path); Load(Project.FromJson(File.ReadAllText(path, Encoding.UTF8), path), path); Remember(path); return true; } catch (Exception e) { Log.Write("abrir projeto", e); Say("Não foi possível abrir o projeto: " + e.Message, true); return false; } }
         public void New(int w = 0, int h = 0) { Project p = Project.New(); if (w > 0) { p.W = w; p.H = h; p.AutoSize = false; } Load(p, null); }
