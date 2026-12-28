@@ -17,6 +17,13 @@ V VS(uint id : SV_VertexID)
 
 float4 Copy(V i) : SV_Target { float4 k = t0.Sample(sm, lerp(c[2].xy, c[2].zw, i.uv)); if (c[3].x < 0.5) k.a = 1; return k * c[3].y; }
 
+// quadradões: c[2].xy = quantos cabem na largura e na altura. Cada um tem a cor média do que cobre
+float4 Mosaico(V i) : SV_Target
+{
+    float2 b = floor(i.uv * c[2].xy); float3 s = 0; [unroll] for (int y = 0; y < 5; y++) [unroll] for (int x = 0; x < 5; x++) s += t0.SampleLevel(sm, (b + (float2(x, y) + 0.5) / 5) / c[2].xy, 0).rgb;
+    return float4(s / 25, 1);
+}
+
 // desfoque gaussiano separável: c[2].xy = passo
 float4 Blur(V i) : SV_Target
 {

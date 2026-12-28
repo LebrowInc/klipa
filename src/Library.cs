@@ -17,7 +17,7 @@ namespace Klipa
     public sealed class Library : DockPanel
     {
         readonly Editor ed; readonly MainWindow win; readonly Grid host = new Grid(); readonly StackPanel rail = new StackPanel(); string tab = "media"; readonly DispatcherTimer swatchTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) }; readonly List<LiveTile> live = new List<LiveTile>(); MediaPlayer song; int playing = -1; internal int Playing { get { return playing; } }
-        static readonly string[][] Tabs = { new[] { "media", "\uE8B7", "Mídia" }, new[] { "text", "\uE8D2", "Textos" }, new[] { "cap", "\uE7F0", "Legendas" }, new[] { "cut", "\uE8AB", "Transições" }, new[] { "effect", "\uE945", "Efeitos" }, new[] { "filter", "\uE790", "Filtros" }, new[] { "music", "\uE8D6", "Sons" }, new[] { "rec", "\uE720", "Voz" } };
+        static readonly string[][] Tabs = { new[] { "media", "\uE8B7", "Mídia" }, new[] { "text", "\uE8D2", "Textos" }, new[] { "cap", "\uE7F0", "Legendas" }, new[] { "cut", "\uE8AB", "Transições" }, new[] { "effect", "\uE945", "Efeitos" }, new[] { "filter", "\uE790", "Filtros" }, new[] { "shape", "\uE76D", "Formas" }, new[] { "music", "\uE8D6", "Sons" }, new[] { "rec", "\uE720", "Voz" } };
 
         public Library(Editor e, MainWindow w)
         {
@@ -34,7 +34,7 @@ namespace Klipa
         void Put(UIElement e) { host.Children.Clear(); host.Children.Add(e); }
         public void Build()
         {
-            live.Clear(); todo.Clear(); thumbs.Clear(); tags.Clear(); if (tab != "rec") { win.Rec = null; } switch (tab) { case "media": Media(); break; case "text": Texts(); break; case "cap": Put(new CapPane(win)); break; case "music": Songs(); break; case "filter": case "effect": Effects(tab); break; case "cut": Cuts(); break; case "rec": win.Rec = new RecordPane(ed, win); Grid rg = new Grid(); rg.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = 300 }); rg.Children.Add(win.Rec); Put(U.Scroll(rg)); break; }
+            live.Clear(); todo.Clear(); thumbs.Clear(); tags.Clear(); if (tab != "rec") { win.Rec = null; } switch (tab) { case "media": Media(); break; case "text": Texts(); break; case "cap": Put(new CapPane(win)); break; case "music": Songs(); break; case "filter": case "effect": Effects(tab); break; case "cut": Cuts(); break; case "shape": Shapes(); break; case "rec": win.Rec = new RecordPane(ed, win); Grid rg = new Grid(); rg.ColumnDefinitions.Add(new ColumnDefinition { MaxWidth = 300 }); rg.Children.Add(win.Rec); Put(U.Scroll(rg)); break; }
         }
         internal static void Drag(FrameworkElement e, Func<string> data, Action click)
         {
@@ -144,6 +144,16 @@ namespace Klipa
         {
             UIElement page = host.Children[0]; host.Children.Clear(); DockPanel d = new DockPanel(); trial = new Border { Visibility = Visibility.Collapsed }; SetDock(trial, Dock.Bottom); d.Children.Add(trial); if (top != null) { SetDock(top, Dock.Top); d.Children.Add(top); } d.Children.Add(page); host.Children.Add(d); TrialBar(); Dispatcher.BeginInvoke(new Action(Stills), DispatcherPriority.Loaded);
         }
+        // ---- setas, formas e áreas ----
+        void Shapes()
+        {
+            StackPanel all = new StackPanel(); foreach (string kind in new[] { "forma", "area" })
+            {
+                string kd = kind; WrapPanel g = Klipa.Tiles.Wrap(); foreach (string[] it in kind == "area" ? Formas.Areas : Formas.Todas) { string id = it[0]; Image im = new Image { Stretch = Stretch.UniformToFill }; Reels.Forma(ed, kind, id, b => im.Source = b); Button q = Klipa.Tiles.Make(im, it[1], 98, 60, false, () => Drop(ed, kd, id, ed.Time, null), null); Drag(q, () => kd + "|" + id, null); g.Children.Add(q); }
+                TextBlock h = U.Head(kind == "area" ? "Áreas" : "Setas e formas"); if (all.Children.Count == 0) h.Margin = new Thickness(0, 4, 0, 8); all.Children.Add(h); all.Children.Add(g);
+            }
+            Page(null, all);
+        }
         // ---- transições: um grupo por vez, porque são muitas ----
         int cutGroup;
         void Cuts()
@@ -184,6 +194,7 @@ namespace Klipa
                 case "music": ed.Say(Music.All[n].File != null || File.Exists(Music.PathOf(n)) ? "" : "Preparando a música…", false); Need(n, f => { MediaItem m = MediaFile.Probe(f); Clip x = Editor.FromMedia(m); x.Name = Music.All[n].Name; x.Start = t; x.Volume = 0.6; double left = ed.P.Duration - t; if (left > 1 && left < x.Dur) { x.Dur = left; x.FadeOut = Math.Min(2, left / 3); } ed.AddClip(x, true); }); break;
                 case "sfx": if (n < 0 || n >= Sons.All.Length) break; Need(n + Fx0, f => { Clip x = Editor.FromMedia(MediaFile.Probe(f)); x.Name = Sons.All[n].Name; x.Start = t; ed.AddClip(x, true); }); break;
                 case "filter": case "effect": ed.AddFx(kind, id, t); break;
+                case "area": case "forma": ed.AddForma(kind, id, t); break;
                 case "cut": ed.AddCut(id, ed.NearSeam(t)); break;
             }
         }

@@ -27,7 +27,7 @@ namespace Klipa
 
         // enquadramento
         public FitMode Fit; public double X, Y, Scale = 1, Angle, Opacity = 1, Corner;
-        public double CropL, CropT, CropR, CropB; public bool FlipH, FlipV; public int BlendMode; // 0 normal 1 somar 2 tela 3 multiplicar
+        public string Area; /* o que fazer com o pedaço da imagem: ver Formas */ public double LW, LH; /* tamanho de áreas e formas, em parte do quadro */ public double CropL, CropT, CropR, CropB; public bool FlipH, FlipV; public int BlendMode; // 0 normal 1 somar 2 tela 3 multiplicar
         public Dictionary<string, List<KeyPoint>> Keys = new Dictionary<string, List<KeyPoint>>();
 
         // cor
@@ -43,8 +43,10 @@ namespace Klipa
         // passagem: como este clipe entra por cima do anterior, na faixa principal (vazio = corte seco)
         public string Cut, CutInk; public double CutDur = 0.8; public int CutFlip; // CutFlip: 1 espelha, 2 vira de cabeça para baixo, 3 os dois; CutInk: cor, nas transições que têm cor
 
+        /* presos: quem tem a mesma Liga é cortado e movido junto; quem tem o mesmo Grupo é escolhido junto */ public string Liga, Grupo;
+
         // som
-        public double Volume = 1, FadeIn, FadeOut; public bool Mute, VoiceBoost; public double Denoise, Low, Mid, High;
+        public double Volume = 1, FadeIn, FadeOut, Duck; /* Duck: de 0 a 1, quanto este som abaixa quando alguém fala */ public bool Mute, VoiceBoost; public double Denoise, Low, Mid, High;
         // voz: 0 o som como veio, 1 só a voz, 2 a voz com som de estúdio; VozForca é o quanto do resto sai e VozEco o quanto do eco
         public int Voz; public double VozForca = 1, VozEco = 1;
 
@@ -59,10 +61,14 @@ namespace Klipa
         [ScriptIgnore] public double End { get { return Start + Dur; } }
         [ScriptIgnore] public bool Visual { get { return Kind != MediaKind.Audio; } }
         /// <summary>Tem imagem própria (vídeo ou foto).</summary>
-        [ScriptIgnore] public bool Pic { get { return Kind == MediaKind.Video || Kind == MediaKind.Image; } }
+        [ScriptIgnore] public bool Pic { get { return Kind == MediaKind.Video || Kind == MediaKind.Image && Forma == null; } }
+        /// <summary>Qual seta ou forma é; nulo em todo o resto.</summary>
+        [ScriptIgnore] public string Forma { get { return Kind == MediaKind.Image && Path.StartsWith(Formas.Pre, StringComparison.Ordinal) ? Path.Substring(Formas.Pre.Length) : null; } }
+        /// <summary>Tem largura e altura livres.</summary>
+        [ScriptIgnore] public bool Livre { get { return LW > 0 && (Area != null || Forma != null); } }
         /// <summary>Caixinha de efeito ou filtro: muda tudo o que estiver nas faixas de baixo enquanto durar.</summary>
         [ScriptIgnore] public bool IsFx { get { return Kind == MediaKind.Effect; } }
-        [ScriptIgnore] public bool HasFile { get { return Kind != MediaKind.Text && Kind != MediaKind.Effect; } }
+        [ScriptIgnore] public bool HasFile { get { return Kind != MediaKind.Text && Kind != MediaKind.Effect && Forma == null; } }
         [ScriptIgnore] public bool Sounds { get { return Kind == MediaKind.Audio || (Kind == MediaKind.Video && HasAudio && !Frozen); } }
         /// <summary>Tempo no arquivo para um instante da linha do tempo.</summary>
         public double SrcTime(double t) { if (Frozen) return In; if (Ramp == 0) return In + (t - Start) * Speed; return In + Curve((t - Start) / Math.Max(1e-6, Dur)) * Dur * Speed; }
@@ -151,7 +157,7 @@ namespace Klipa
     public class Project
     {
         public string Name = "Sem título"; /* sorteado: junta as versões de um projeto que ainda não tem arquivo */ public string Id; public int W = 1920, H = 1080; public double Fps = 30; public string Back = "#000000"; public double Volume = 1;
-        public bool Magnet = true; public bool AutoSize = true; /* mudar uma legenda não muda as outras */ public bool CapLoose; public Clip CapLook; /* 0 frases, 1 curtas, 2 uma palavra */ public int CapSize;
+        public double De, Ate; /* o trecho marcado para exportar; Ate 0 é nenhum */ public bool Magnet = true; public bool AutoSize = true; /* mudar uma legenda não muda as outras */ public bool CapLoose; public Clip CapLook; /* 0 frases, 1 curtas, 2 uma palavra */ public int CapSize;
         public List<Track> Tracks = new List<Track>(); // de cima (frente) para baixo; áudio no fim
         public List<MediaItem> Media = new List<MediaItem>();
         public List<double> Markers = new List<double>();
@@ -163,6 +169,7 @@ namespace Klipa
             p.Tracks = Tracks.Select(t => t.Clone()).ToList(); p.Media = new List<MediaItem>(Media); p.Markers = new List<double>(Markers); if (CapLook != null) p.CapLook = CapLook.Clone(false); return p;
         }
         [ScriptIgnore] public double Duration { get { double d = 0; foreach (Track t in Tracks) foreach (Clip c in t.Clips) if (!c.IsFx) d = Math.Max(d, c.End); return d; } }
+        [ScriptIgnore] public bool Trecho { get { double d = Duration; return Ate > De + .04 && De < d - .04 && (De > .001 || Ate < d - .001); } }
         [ScriptIgnore] public Track Main { get { return Tracks.First(t => t.Main); } }
         [ScriptIgnore] public IEnumerable<Clip> All { get { return Tracks.SelectMany(t => t.Clips); } }
         public Clip Find(string id) { foreach (Track t in Tracks) foreach (Clip c in t.Clips) if (c.Id == id) return c; return null; }
@@ -218,7 +225,7 @@ namespace Klipa
         {
             Track m = Main; m.Clips.Sort((a, b) => a.Start.CompareTo(b.Start));
             if (!Magnet) return;
-            double at = 0; var moves = new List<double[]>();
+            double at = 0; var moves = new List<double[]>(); var lag = Vinculo.Folgas(this); HashSet<string> tied = new HashSet<string>(lag.Select(f => f.Id));
             foreach (Clip c in m.Clips)
             {
                 if (Math.Abs(c.Start - at) > 1e-6) { moves.Add(new double[] { c.Start, c.End, at - c.Start }); c.Start = at; }
@@ -226,22 +233,21 @@ namespace Klipa
             }
             if (moves.Count == 0) return;
             foreach (Track t in Tracks) if (!t.Main && !t.Locked) foreach (Clip c in t.Clips)
-                        foreach (double[] v in moves) if (c.Start >= v[0] - 1e-4 && c.Start < v[1] - 1e-4) { c.Start = Math.Max(0, c.Start + v[2]); break; }
+                        if (!tied.Contains(c.Id)) foreach (double[] v in moves) if (c.Start >= v[0] - 1e-4 && c.Start < v[1] - 1e-4) { c.Start = Math.Max(0, c.Start + v[2]); break; }
+            Vinculo.Manter(this, lag);
         }
 
         /// <summary>Remove faixas vazias e sobreposições dentro da mesma faixa.</summary>
         public void Tidy()
         {
-            Pack();
+            Pack(); { var lag = Vinculo.Folgas(this); List<Clip> m = Main.Clips; m.Sort((a, b) => a.Start.CompareTo(b.Start)); for (int i = 1; i < m.Count; i++) if (m[i].Start < m[i - 1].End) m[i].Start = m[i - 1].End; Vinculo.Manter(this, lag); }
             foreach (Track t in Tracks.ToList())
             {
-                t.Clips.Sort((a, b) => a.Start.CompareTo(b.Start));
-                if (t.Main)
-                { for (int i = 1; i < t.Clips.Count; i++) if (t.Clips[i].Start < t.Clips[i - 1].End) t.Clips[i].Start = t.Clips[i - 1].End; continue; }
+                if (t.Main) continue; t.Clips.Sort((a, b) => a.Start.CompareTo(b.Start));
                 for (int i = 1; i < t.Clips.Count; i++)
                     if (t.Clips[i].Start < t.Clips[i - 1].End - 1e-4) { Clip c = t.Clips[i], b = t.Clips[i - 1]; if (c.Cap && b.Cap) { if (c.Start - b.Start > 0.08) b.Dur = c.Start - b.Start; else t.Clips.RemoveAt(--i); continue; } t.Clips.RemoveAt(i--); Place(c, t.Audio); }
             }
-            Tracks.RemoveAll(t => !t.Main && t.Clips.Count == 0); foreach (Clip c in All) if (c.Cut != null && Joint(c) == null) c.Cut = null;
+            Tracks.RemoveAll(t => !t.Main && t.Clips.Count == 0); foreach (Clip c in All) if (c.Cut != null && Joint(c) == null) c.Cut = null; Vinculo.Limpar(this);
         }
 
         public Clip Split(Clip c, double t)
@@ -270,7 +276,7 @@ namespace Klipa
         public void SetSpeed(Clip c, double s)
         {
             s = Math.Max(0.1, Math.Min(10, s)); double f = c.Speed / s;
-            c.Dur *= f; foreach (var l in c.Keys.Values) foreach (KeyPoint k in l) k.T *= f; c.Speed = s;
+            c.Dur *= f; foreach (var l in c.Keys.Values) foreach (KeyPoint k in l) k.T *= f; c.Speed = s; Vinculo.Ritmo(this, c, f);
         }
     }
 

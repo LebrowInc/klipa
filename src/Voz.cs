@@ -100,10 +100,10 @@ namespace Klipa
         /// <summary>O que um projeto precisa, a partir da agulha.</summary>
         public static List<Pedido> Of(Project p, double now)
         {
-            var l = new List<Pedido>(); foreach (Track t in p.Tracks) foreach (Clip c in t.Clips) foreach (Pedido q in Of(c)) { q.Far = now < c.Start ? c.Start - now : now > c.End ? (now - c.End) * 2 + 5 : -Math.Min(1e6, c.SrcTime(now)); l.Add(q); } return l;
+            var l = new List<Pedido>(); HashSet<Clip> talk = new HashSet<Clip>(Falado.Baixa(p) ? Falado.Quem(p) : new List<Clip>()); foreach (Track t in p.Tracks) foreach (Clip c in t.Clips) foreach (Pedido q in Of(c, talk.Contains(c))) { q.Far = now < c.Start ? c.Start - now : now > c.End ? (now - c.End) * 2 + 5 : -Math.Min(1e6, c.SrcTime(now)); l.Add(q); } return l;
         }
         /// <summary>O pedaço de arquivo de um clipe, com um segundo de sobra de cada lado para as transições. Vazio se ele não usa a voz separada.</summary>
-        public static IEnumerable<Pedido> Of(Clip c) { if (c.Voz > 0 && c.Sounds && !c.Mute && c.Path != "") { double a = c.In, b = c.SrcTime(c.End - 1e-6); yield return new Pedido { Path = c.Path, Track = c.Sound, A = Math.Max(0, Math.Min(a, b) - 1), B = Math.Max(a, b) + 1, Dur = c.SrcDur }; } }
+        public static IEnumerable<Pedido> Of(Clip c, bool any = false) { if ((any || c.Voz > 0) && c.Sounds && !c.Mute && c.Path != "") { double a = c.In, b = c.SrcTime(c.End - 1e-6); yield return new Pedido { Path = c.Path, Track = c.Sound, A = Math.Max(0, Math.Min(a, b) - 1), B = Math.Max(a, b) + 1, Dur = c.SrcDur }; } }
         static IEnumerable<int> Blocks(Pedido p) { double b = p.Dur > 0 ? Math.Min(p.B, p.Dur) : p.B; int z = (int)((long)(b * Rate - 1) / VozFeita.Block); for (int i = (int)((long)(p.A * Rate) / VozFeita.Block); i <= z; i++) yield return i; }
         static int ask; static List<Pedido> last = new List<Pedido>(); static readonly object turn = new object();
         /// <summary>O mesmo, sem segurar quem chama: só o último pedido vale.</summary>

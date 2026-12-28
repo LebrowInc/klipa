@@ -74,11 +74,14 @@ namespace Klipa
     }
 
     /// <summary>Redução de ruído de fundo: aprende o chão de ruído em cada frequência e abaixa só ele.</summary>
+    /// <summary>O microfone limpo enquanto grava. O som sai um pouco atrasado da conta, então a hora dele volta o mesmo tanto e a voz continua no lugar.</summary>
+    public sealed class MicLimpo { readonly Denoiser dn = new Denoiser { Mono = true }; public double Passar(float[] d, int n, double t) { /* quase todo microfone manda o mesmo som nos dois lados: metade da conta basta */ if (dn.Mono) for (int i = 0; i < n; i++) if (d[i * 2] != d[i * 2 + 1]) { dn.Dois(); break; } dn.Process(d, n, .85f); return t - Denoiser.Delay / 48000.0; } }
     public sealed class Denoiser
     {
         const int N = 1024, Hop = 256; public const int Delay = N; static readonly float[] win = new float[N], cosT = new float[N / 2], sinT = new float[N / 2]; static readonly int[] rev = new int[N];
         sealed class Ch { public float[] In = new float[N], Out = new float[N], Floor = new float[N / 2 + 1], Smooth = new float[N / 2 + 1], G = new float[N / 2 + 1]; } readonly Ch[] ch = { new Ch(), new Ch() }; int fill, frames; readonly float[] re = new float[N], im = new float[N];
         static Denoiser() { for (int i = 0; i < N; i++) { win[i] = (float)Math.Sqrt(0.5 - 0.5 * Math.Cos(2 * Math.PI * i / N)); int r = 0; for (int b = 0; b < 10; b++) if ((i & (1 << b)) != 0) r |= 1 << (9 - b); rev[i] = r; } for (int i = 0; i < N / 2; i++) { cosT[i] = (float)Math.Cos(2 * Math.PI * i / N); sinT[i] = (float)Math.Sin(2 * Math.PI * i / N); } }
+        public bool Mono; public void Dois() { Mono = false; Ch a = ch[0], b = ch[1]; b.In = (float[])a.In.Clone(); b.Out = (float[])a.Out.Clone(); b.Floor = (float[])a.Floor.Clone(); b.Smooth = (float[])a.Smooth.Clone(); b.G = (float[])a.G.Clone(); }
         public void Clear() { foreach (Ch c in ch) { Array.Clear(c.In, 0, N); Array.Clear(c.Out, 0, N); } fill = 0; }
         void Fft(bool inv)
         {
@@ -89,11 +92,11 @@ namespace Klipa
         {
             for (int i = 0; i < n; i++)
             {
-                for (int c = 0; c < 2; c++) { Ch k = ch[c]; k.In[N - Hop + fill] = d[i * 2 + c]; d[i * 2 + c] = k.Out[fill]; }
+                for (int c = 0; c < 2; c++) { Ch k = ch[c]; k.In[N - Hop + fill] = d[i * 2 + c]; d[i * 2 + c] = (Mono ? ch[0] : k).Out[fill]; }
                 if (++fill < Hop) continue; fill = 0; frames++;
                 foreach (Ch k in ch)
                 {
-                    for (int j = 0; j < N; j++) { re[j] = k.In[j] * win[j]; im[j] = 0; } Fft(false);
+                    if (Mono && k == ch[1]) break; for (int j = 0; j < N; j++) { re[j] = k.In[j] * win[j]; im[j] = 0; } Fft(false);
                     for (int b = 0; b <= N / 2; b++)
                     {
                         float p = re[b] * re[b] + im[b] * im[b]; k.Smooth[b] += (p - k.Smooth[b]) * (frames < 4 ? 1 : 0.2f); float f = k.Floor[b];
@@ -173,7 +176,7 @@ namespace Klipa
 
         public void Render(Project p, long frame, float[] dst, int n)
         {
-            Array.Clear(dst, 0, n * 2); if (p == null) return; if (tmp.Length < n * 2) tmp = new float[n * 2]; const int R = AudioReader.Rate;
+            Array.Clear(dst, 0, n * 2); if (p == null) return; List<Clip> who = null; if (tmp.Length < n * 2) tmp = new float[n * 2]; const int R = AudioReader.Rate;
             foreach (Track tr in p.Tracks)
             {
                 if (tr.Muted) continue;
@@ -193,6 +196,7 @@ namespace Klipa
                     }
                     v.Use = Environment.TickCount; v.Read(c, from - zero, tmp, cnt);
                     double t0 = (double)from / R, t1 = (double)to / R; float g0 = Gain(c, t0), g1 = Gain(c, t1); if (inHalf > 0) { g0 *= Cross((t0 - inAt) / inHalf); g1 *= Cross((t1 - inAt) / inHalf); } if (outHalf > 0) { g0 *= Cross((outAt - t0) / outHalf); g1 *= Cross((outAt - t1) / outHalf); }
+                    if (c.Duck > 0) { if (who == null) who = Falado.Quem(p); if (who.Count > 0) { g0 *= (float)(1 - c.Duck * Falado.Quanto(who, t0)); g1 *= (float)(1 - c.Duck * Falado.Quanto(who, t1)); } }
                     // rampa mínima nas pontas para não estalar
                     for (int i = 0; i < cnt; i++)
                     {

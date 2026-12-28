@@ -36,6 +36,11 @@ Get-FileHash .\Instalar-Klipa-Editor.exe
 - Câmera lenta lisa, vídeo ao contrário, quadro congelado, chroma key e estabilização
 - 243 efeitos sonoros por tipo, com busca, todos livres
 - Separa a voz do barulho e deixa com som de estúdio, no seu computador
+- Vincula o áudio ao vídeo: cortou um, cortou o outro. E agrupa os clipes que andam juntos
+- Corta os silêncios sozinho e baixa a música quando alguém fala
+- Desfoca, pixela, destaca ou amplia uma parte da imagem
+- Setas, balões e formas
+- Exporta o vídeo inteiro ou só um trecho
 - Quadros-chave
 - Exporta enquanto você continua editando
 - Guarda uma cópia do projeto a cada minuto
@@ -59,6 +64,7 @@ Get-FileHash .\Instalar-Klipa-Editor.exe
 - Se o driver da placa de vídeo cair, volta sozinho e salva o que já tinha gravado
 - Esconde a sua tela se você sair do jogo
 - Guarda o jogo, os outros programas e a sua voz em faixas separadas, ou grava só o jogo
+- Reduz o ruído do microfone enquanto grava
 - Grava em HEVC, com arquivos menores
 - Limite de espaço para os clipes e para as partidas
 

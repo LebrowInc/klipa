@@ -64,6 +64,10 @@ Medido com um clipe de CS2: o HEVC ocupou cerca de 20% menos em ação e 80% men
 
 Quem separa o som do jogo do som dos outros programas é o próprio Windows (`SomDe`, em `src/Audio.cs`): uma captura só com o jogo e os programas que ele abriu, outra com todo o resto. Nada entra no jogo. Pede o Windows 10 de 2020 (versão 2004) ou mais novo. Antes dele, sem jogo aberto, ou com uma saída de som escolhida em Ajustes, o som do PC vai todo junto, como era.
 
+### Microfone limpo
+
+`MicLimpo`, em `src/Audio.cs`, tira chiado e zumbido enquanto grava. Vem desligado. Atrasa o som em 21 ms, e a hora gravada volta o mesmo tanto. Medido: 1% de um núcleo.
+
 ### Jogadas sozinhas
 
 `src/Jogadas.cs` nunca entra no jogo. No CS2 usa a Game State Integration: o jogo manda o placar para `127.0.0.1`, com uma senha sorteada que fica no arquivo de ajustes, e só contam os abates da própria pessoa. Dois abates com menos de 10 s entre eles (três no mata-mata), ou o quarto da rodada, viram uma marca no último. No League of Legends pergunta à Live Client Data a cada 2 s, e cada abate vale. No Dota 2 é a mesma integração do CS2, e o jogo só conta se tiver `-gamestateintegration` nas opções de inicialização. No Rocket League é a [Stats API](https://www.rocketleague.com/en/developer/stats-api) oficial: um JSON atrás do outro em `127.0.0.1:49123`, duas vezes por segundo, e cada gol da própria pessoa vale. O Recorder só troca o `PacketSendRate` se ele estiver em 0, e devolve o valor ao desligar.
@@ -104,6 +108,20 @@ Quem codifica é a placa de vídeo, pelo Media Foundation do Windows, e o driver
 ### Limite dos clipes
 
 Vem desligado. Com um limite, `Clips.Trim` roda depois de cada clipe salvo e manda os mais antigos para a lixeira. Só entra na conta o que tem o nome que o Recorder deu. Nunca saem: o mais novo, os renomeados, os cortes e os usados em projetos recentes do Editor. Sem lixeira no disco, ou se um projeto não puder ser lido, nada sai. A lixeira também ocupa espaço até ser esvaziada.
+
+## Vincular e agrupar
+
+`src/Vinculo.cs`. `Clip.Liga` prende o áudio ao vídeo: cortar, aparar, mover, mudar a velocidade ou apagar um faz o mesmo no outro, e cada metade de um corte ganha o próprio par. A seleção continua só no clipe clicado. `Clip.Grupo` é outra coisa: clicar em um escolhe todos.
+
+## Trecho, fala e silêncios
+
+- **Trecho**: `Project.De` e `Project.Ate`, marcados com I e O, na régua ou na janela de exportar.
+- **Música que baixa**: `Clip.Duck`. `src/Falado.cs` lê onde há fala nos blocos da voz separada, então barulho de jogo não conta. A curva sai do tempo do projeto e é a mesma na prévia e no arquivo.
+- **Cortar silêncios**: `Falado.Pausas` acha, `Falado.Tirar` corta e leva junto o que está vinculado.
+
+## Formas e áreas
+
+`src/Formas.cs`. Uma forma é um clipe de imagem com o caminho `klipa:forma/nome`, desenhada no tamanho em que aparece. Uma área (`Clip.Area`) é um efeito que só mexe num pedaço da imagem que já está pronta embaixo dela (`Compositor.DrawArea`). `LW` e `LH` são o tamanho, em parte do quadro.
 
 ## Tempo: lento, parado e ao contrário
 

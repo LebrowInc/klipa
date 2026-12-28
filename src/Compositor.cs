@@ -76,7 +76,7 @@ namespace Klipa
         sealed class Still { public Tex Tex; public string Key; public int Use; }
         readonly Dictionary<string, Still> stills = new Dictionary<string, Still>();
         readonly Dictionary<string, int> bad = new Dictionary<string, int>();
-        Tex blurA, blurB, under, mini, sideA, sideB;
+        Tex mosaic, blurA, blurB, under, mini, sideA, sideB;
         /// <summary>Imagens feitas pelo próprio programa (caminho "klipa:nome"), usadas nas amostras.</summary>
         public static readonly Dictionary<string, BitmapSource> Own = new Dictionary<string, BitmapSource>();
 
@@ -90,6 +90,7 @@ namespace Klipa
         {
             Geom g = new Geom(); double w, h;
             if (c.Kind == MediaKind.Text) { Size s = TextRender.Measure(c, TextPx(p, c), TextRoom(p, c)); w = s.Width; h = s.Height; }
+            else if (c.Livre) { w = Math.Max(2, p.W * c.LW); h = Math.Max(2, p.H * c.LH); }
             else if (c.IsFx) { w = p.W; h = p.H; }
             else
             {
@@ -165,12 +166,13 @@ namespace Klipa
                 px = TextPx(p, c) * scale * Math.Min(3, Math.Max(0.25, c.Keyed("Scale") ? c.Keys["Scale"].Max(k => k.V) : c.Scale)); px = Math.Min(700, Math.Max(4, px));
                 key = c.Text + "|" + c.Font + "|" + px.ToString("0.0") + c.Fill + c.Stroke + c.Box + c.StrokeW + "|" + c.Shadow + "|" + c.BoxAlpha + "|" + c.LineGap + c.Bold + c.Italic + c.Upper + c.Align + "|" + c.WordFx + c.WordInk + word + "|" + letters + "|" + TextRoom(p, c).ToString("0.000");
             }
+            int fw = 0, fh = 0; if (c.Forma != null) { double big = scale * Math.Min(4, Math.Max(.1, c.Keyed("Scale") ? c.Keys["Scale"].Max(k => k.V) : c.Scale)), lim = 4096 / Math.Max(p.W * c.LW, p.H * c.LH); big = Math.Min(big, lim); fw = Math.Max(2, (int)Math.Round(p.W * c.LW * big)); fh = Math.Max(2, (int)Math.Round(p.H * c.LH * big)); px = Math.Min(p.W, p.H) * big; key = c.Path + "|" + fw + "x" + fh + "|" + c.Fill + c.Box + "|" + c.BoxAlpha + "|" + c.StrokeW + "|" + c.Shadow + "|" + c.Corner; }
             Still s;
             if (stills.TryGetValue(c.Id, out s) && s.Key == key) { s.Use = Environment.TickCount; return s.Tex; }
             int when; if (bad.TryGetValue(key, out when) && Environment.TickCount - when < 5000) return null;
             try
             {
-                BitmapSource b = c.Kind == MediaKind.Text ? TextRender.Render(c, px, letters, TextRoom(p, c), word) : c.Path.StartsWith("klipa:") ? Own[c.Path] : MediaFile.LoadImage(c.Path, 8192);
+                BitmapSource b = c.Kind == MediaKind.Text ? TextRender.Render(c, px, letters, TextRoom(p, c), word) : c.Forma != null ? Formas.Desenho(c, fw, fh, px) : c.Path.StartsWith("klipa:") ? Own[c.Path] : MediaFile.LoadImage(c.Path, 8192);
                 int w = b.PixelWidth, h = b.PixelHeight; byte[] d = new byte[w * h * 4]; b.CopyPixels(d, w * 4, 0);
                 Tex t = Gpu.Create(w, h, Gpu.BGRA, false, false);
                 unsafe { fixed (byte* q = d) Gpu.Upload(t, (IntPtr)q, w * 4); }
@@ -341,6 +343,23 @@ namespace Klipa
             }
             Quad(p, new Clip { Kind = MediaKind.Image, SrcW = w, SrcH = h, Start = c.Start, Dur = c.Dur, Corner = c.Corner, BlendMode = c.BlendMode }, t, g, target, two[at], null, k, op, 0, 0, wipe, flash, true);
         }
+        // ---- áreas: o pedaço da imagem que já está pronta volta por cima dela, tratado ----
+        readonly Dictionary<string, Tex> solid = new Dictionary<string, Tex>();
+        Tex Solid(string ink)
+        {
+            Tex t; if (solid.TryGetValue(ink, out t)) return t; if (solid.Count > 12) { foreach (Tex x in solid.Values) x.Dispose(); solid.Clear(); } float[] q = Rgb(ink); byte[] b = new byte[16]; for (int i = 0; i < 4; i++) { b[i * 4] = (byte)(q[2] * 255); b[i * 4 + 1] = (byte)(q[1] * 255); b[i * 4 + 2] = (byte)(q[0] * 255); b[i * 4 + 3] = 255; } t = Gpu.Create(2, 2, Gpu.BGRA, false, false); unsafe { fixed (byte* z = b) Gpu.Upload(t, (IntPtr)z, 8); } solid[ink] = t; return t;
+        }
+        void DrawArea(Project p, Clip c, double t, Tex target, Tex src, double k)
+        {
+            Geom g = GeomOf(p, c, t); g.Angle = 0; double op = Math.Max(0, Math.Min(1, c.Val("Opacity", t))), local = t - c.Start, left = c.End - t, amt = Math.Max(0, Math.Min(1, c.FilterAmt)); if (c.AnimIn != 0 && c.AnimInDur > 0) op *= Math.Min(1, Math.Max(0, local / c.AnimInDur)); if (c.AnimOut != 0 && c.AnimOutDur > 0) op *= Math.Min(1, Math.Max(0, left / c.AnimOutDur)); if (op <= .001) return; op = op * op * (3 - 2 * op);
+            Func<double, Clip> plain = r => new Clip { Kind = MediaKind.Effect, Fit = FitMode.Preencher, Start = c.Start, Dur = c.Dur, Corner = r };
+            if (c.Area == "destaque") { Clip dim = plain(0); dim.Color["exp"] = -amt * 1.6; dim.Color["sat"] = -amt * .5; Quad(p, dim, t, new Geom { Cx = p.W / 2.0, Cy = p.H / 2.0, W = p.W, H = p.H }, target, src, null, k, op, 0, 0, 0, 0, false); }
+            if (c.StrokeW > .001) { double z = c.StrokeW * .03 * Math.Min(p.W, p.H); Quad(p, plain(c.Corner), t, new Geom { Cx = g.Cx, Cy = g.Cy, W = g.W + z, H = g.H + z }, target, Solid(c.Stroke), null, k, op, 0, 0, 0, 0, false); }
+            // fora do quadro não há imagem: a parte de fora fica sem desenho
+            double x0 = g.Cx - g.W / 2, x1 = g.Cx + g.W / 2, y0 = g.Cy - g.H / 2, y1 = g.Cy + g.H / 2; if (c.Area != "lupa") { x0 = Math.Max(0, x0); y0 = Math.Max(0, y0); x1 = Math.Min(p.W, x1); y1 = Math.Min(p.H, y1); } if (x1 - x0 < 1 || y1 - y0 < 1) return; Geom q = new Geom { Cx = (x0 + x1) / 2, Cy = (y0 + y1) / 2, W = x1 - x0, H = y1 - y0 }; Clip a = plain(c.Corner);
+            if (c.Area == "lupa") { double f = 1 / (1.2 + amt * 3.8), hw = q.W * f / 2, hh = q.H * f / 2, cx = Math.Max(hw, Math.Min(p.W - hw, q.Cx)), cy = Math.Max(hh, Math.Min(p.H - hh, q.Cy)); x0 = cx - hw; x1 = cx + hw; y0 = cy - hh; y1 = cy + hh; }
+            a.CropL = Math.Max(0, x0 / p.W); a.CropR = Math.Max(0, 1 - x1 / p.W); a.CropT = Math.Max(0, y0 / p.H); a.CropB = Math.Max(0, 1 - y1 / p.H); Tex bl = null; double blur = 0; if (c.Area == "borrar") { blur = 1; bl = MakeBlur(src, .15 + amt * 1.6, false); } else if (c.Area == "pixel") { double z = Math.Min(src.W, src.H) * (.012 + amt * .1); float[] f = new float[Gpu.ConstCount]; f[0] = 2; f[3] = -2; f[8] = (float)(src.W / z); f[9] = (float)(src.H / z); Gpu.Ensure(ref mosaic, src.W, src.H, Gpu.BGRA, true); Gpu.Target(mosaic); Gpu.Draw("Mosaico", f, src, null, Blend.None); src = mosaic; } Quad(p, a, t, q, target, src, bl, k, op, blur, 0, 0, 0, false);
+        }
         static bool Passes(Clip c) { foreach (KeyValuePair<string, double> f in c.Fx) if (f.Value > 0.001 && Efeitos.Of(f.Key) != null) return true; return false; }
         /// <summary>Duas imagens do mesmo tamanho para um efeito ler de uma e escrever na outra. Guarda as dos últimos tamanhos usados.</summary>
         readonly List<Tex[]> pairs = new List<Tex[]>();
@@ -373,7 +392,7 @@ namespace Klipa
             f[37] = (float)c.FxAmt("pixel"); f[38] = (float)c.FxAmt("vhs"); f[39] = c.FxAmt("mirror") > 0 ? 1 : 0;
             f[40] = (float)c.FxAmt("fish"); f[41] = (float)c.FxAmt("grain"); f[43] = (float)c.FxAmt("kaleido");
             if (c.Chroma) { float[] q = Rgb(c.ChromaColor); f[44] = 1; f[45] = q[0]; f[46] = q[1]; f[47] = q[2]; f[36] = (float)c.ChromaEdge; f[42] = (float)c.ChromaSpill; f[59] = c.ChromaMatte && !Final ? 1 : 0; }
-            f[48] = (float)c.ChromaTol; f[49] = (float)c.ChromaSoft; f[50] = (float)c.Corner; f[51] = (float)(g.W / g.H);
+            f[48] = (float)c.ChromaTol; f[49] = (float)c.ChromaSoft; f[50] = c.Forma != null ? 0 : (float)c.Corner; f[51] = (float)(g.W / g.H);
             f[52] = (float)wipe; f[53] = (float)flash; f[54] = c.FlipH ? 1 : 0; f[55] = c.FlipV ? 1 : 0;
             f[56] = (float)(g.W * k); f[57] = (float)(g.H * k); f[58] = 7;
             double[] w = Wheel(c.Col("sx"), c.Col("sy")); for (int i = 0; i < 3; i++) f[60 + i] = (float)w[i];
@@ -419,7 +438,7 @@ namespace Klipa
                     Gpu.Ensure(ref sideA, w, h, Gpu.BGRA, true); Gpu.Ensure(ref sideB, w, h, Gpu.BGRA, true); Gpu.Target(sideA); Gpu.Clear(sideA, b[0], b[1], b[2], 1); Gpu.Target(sideB); Gpu.Clear(sideB, b[0], b[1], b[2], 1);
                     if (l.TexFrom != null) DrawClip(p, l.From, t, sideA, l.TexFrom, k, p.Joint(l.From) != null, true); if (l.Tex != null) DrawClip(p, l.C, t, sideB, l.Tex, k, true, p.Next(l.C) != null); Pass(l.C, l.U, sideA, sideB, Canvas); continue;
                 }
-                if (l.C.IsFx) { Gpu.Ensure(ref under, w, h, Gpu.BGRA, true); Gpu.Copy(Canvas, under); DrawClip(p, l.C, t, Canvas, under, k); continue; } // o que já está pronto vira a imagem de entrada
+                if (l.C.IsFx) { Gpu.Ensure(ref under, w, h, Gpu.BGRA, true); Gpu.Copy(Canvas, under); if (l.C.Area != null) DrawArea(p, l.C, t, Canvas, under, k); else DrawClip(p, l.C, t, Canvas, under, k); continue; } // o que já está pronto vira a imagem de entrada
                 if (l.Tex != null) DrawClip(p, l.C, t, Canvas, l.Tex, k, p.Joint(l.C) != null, p.Next(l.C) != null);
             }
         }
@@ -460,7 +479,7 @@ namespace Klipa
         {
             lock (readers) disposed = true;
             DropReaders(); foreach (Still s in stills.Values) s.Tex.Dispose(); stills.Clear(); foreach (Moving m in gifs.Values) if (m.Tex != null) m.Tex.Dispose(); gifs.Clear(); foreach (Mid m in mids.Values) if (m.Tex != null) m.Tex.Dispose(); mids.Clear(); foreach (Tex[] l in new[] { sa, sb, sm, sf }) foreach (Tex x in l) if (x != null) x.Dispose();
-            if (blurA != null) blurA.Dispose(); if (blurB != null) blurB.Dispose(); if (under != null) under.Dispose(); if (sideA != null) sideA.Dispose(); if (sideB != null) sideB.Dispose(); foreach (Tex x in new[] { swA, swB, swO }) if (x != null) x.Dispose(); foreach (Lut l in luts.Values) if (l != null) l.Tex.Dispose(); luts.Clear(); if (mini != null) mini.Dispose(); if (Canvas != null) Canvas.Dispose();
+            if (mosaic != null) mosaic.Dispose(); if (blurA != null) blurA.Dispose(); if (blurB != null) blurB.Dispose(); if (under != null) under.Dispose(); if (sideA != null) sideA.Dispose(); if (sideB != null) sideB.Dispose(); foreach (Tex x in new[] { swA, swB, swO }) if (x != null) x.Dispose(); foreach (Tex x in solid.Values) x.Dispose(); solid.Clear(); foreach (Lut l in luts.Values) if (l != null) l.Tex.Dispose(); luts.Clear(); if (mini != null) mini.Dispose(); if (Canvas != null) Canvas.Dispose();
         }
     }
 }

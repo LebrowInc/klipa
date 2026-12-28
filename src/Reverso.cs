@@ -81,7 +81,7 @@ namespace Klipa
         public static void Range(Clip c, double dur, out double a, out double b) { a = 0; b = dur; if (dur <= 60) return; a = Math.Floor(Math.Max(0, c.In - 2)); b = Math.Min(dur, Math.Ceiling(c.SrcTime(c.End) + 2)); }
         public static void Apply(Clip c, string file, double a, double b) { double at = Other(c, a, b) - a; c.RevOf = c.Path; c.RevA = a; c.RevB = b; c.Path = file; c.In = at; c.SrcDur = b - a; c.Rot = 0; }
         /// <summary>Volta a usar o original, no mesmo pedaço.</summary>
-        public static void Undo(Clip c, MediaItem m) { double at = c.RevB - c.SrcTime(c.End); c.Path = c.RevOf; c.RevOf = null; c.In = Math.Max(0, at); c.SrcDur = m.Dur; c.Rot = m.Rot; c.RevA = c.RevB = 0; }
+        public static void Undo(Clip c, MediaItem m) { double at = c.RevB - c.SrcTime(c.End); c.Path = c.RevOf; c.RevOf = null; c.In = Math.Round(Math.Max(0, at), 9); c.SrcDur = m.Dur; c.Rot = m.Rot; c.RevA = c.RevB = 0; }
         /// <summary>Projeto recém-aberto: confere os arquivos virados e refaz os que sumiram. O caminho é sempre calculado aqui; o que vem escrito no projeto não vale.</summary>
         public static void Restore(Project p, Action<string> ready)
         {

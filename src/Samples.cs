@@ -52,6 +52,13 @@ namespace Klipa
         public static void Cap(Editor ed, int i, Action<BitmapSource[]> done) { Project p = CapStage(i); Dispatcher ui = Application.Current.Dispatcher; ed.Player.Post(delegate (Compositor c) { BitmapSource[] r = new BitmapSource[(int)(2.59 * Fps)]; for (int k = 0; k < r.Length; k++) r[k] = U.Bitmap(c.Snap(p, 2.59 * k / (r.Length - 1), W, H), W, H); ui.BeginInvoke(Pressa, new Action(delegate { done(r); })); }); }
         /// <summary>Para os testes: esquece as amostras já desenhadas, como na primeira vez.</summary>
         public static void Forget() { still.Clear(); cap.Clear(); }
+        static readonly Dictionary<string, BitmapSource> formas = new Dictionary<string, BitmapSource>();
+        /// <summary>A forma sozinha, ou a área em cima da arte do Klipa.</summary>
+        public static void Forma(Editor ed, string kind, string id, Action<BitmapSource> done)
+        {
+            string key = kind + id; BitmapSource b; if (formas.TryGetValue(key, out b)) { done(b); return; } Pictures(); Project p; if (kind == "area") { p = Stage(new Clip { Kind = MediaKind.Image, Path = "klipa:cena", SrcW = 384, SrcH = 216, Dur = 60, Fit = FitMode.Preencher }, "#1C1C1C"); Clip a = Formas.Area(p, id); a.LW = id == "lupa" ? .42 : .52; a.LH = id == "lupa" ? .42 * p.W / p.H : .6; a.AnimIn = a.AnimOut = 0; a.X = .1; p.Tracks.Insert(0, new Track()); p.Tracks[0].Clips.Add(a); } else { p = Project.New(); p.W = W * 4; p.H = H * 4; Clip c = Formas.Forma(p, id); c.AnimIn = c.AnimOut = 0; double z = Math.Min(.7 / c.LW, .56 / c.LH); c.LW *= z; c.LH *= z; c.StrokeW = .9; p.Back = "#2A2C31"; p.Main.Clips.Add(c); }
+            Dispatcher ui = Application.Current.Dispatcher; ed.Player.Post(delegate (Compositor c) { BitmapSource s = U.Bitmap(c.Snap(p, 1, W, H), W, H); ui.BeginInvoke(Pressa, new Action(delegate { formas[key] = s; done(s); })); });
+        }
         static Project TextStage(int i) { Clip c = Library.TextPreset(i); c.Wrap = c.X = c.Y = 0; c.Dur = 2.6; double big = TextRender.Measure(c, Compositor.TextPx(new Project { W = W * 4, H = H * 4 }, c)).Width; c.Scale = Math.Min(3.2, W * 4 * 0.94 / Math.Max(1, big)); double tall = TextRender.Measure(c, Compositor.TextPx(new Project { W = W * 4, H = H * 4 }, c)).Height; c.Scale = Math.Min(c.Scale, H * 4 * 0.9 / tall); return Stage(c, "#1C1C1C"); }
     }
 

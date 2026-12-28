@@ -249,7 +249,7 @@ namespace Klipa
             string a = Sign(S); if (n.Plays != S.Plays) Ask_(n.Plays); n.MyGames = S.MyGames; n.NotGames = S.NotGames; n.Replay = S.Replay; n.DirQue = S.DirQue; n.DirSom = S.DirSom; S = n; S.Save(); if (!paused) Keys_(); if (R != null) R.Tune(S.ReplayMin, S.SysGain, S.MicGain, S.SplitSound, S.MatchLimit); if (Sign(S) != a && R != null && R.ManualFrom < 0 && !saving) Drop(); Sync();
         }
         /// <summary>Só o que obriga a recomeçar a gravação.</summary>
-        static string Sign(Settings s) { return string.Join("|", s.RecFps, s.RecHeight, s.RecQuality, s.RecH264, s.SysId, s.Cursor, s.SysAudio, s.OtherSound, s.Mic, s.MicId, s.Adapter, s.Output, s.Matches); }
+        static string Sign(Settings s) { return string.Join("|", s.RecFps, s.RecHeight, s.RecQuality, s.RecH264, s.SysId, s.Cursor, s.SysAudio, s.OtherSound, s.Mic, s.MicId, s.MicClean, s.Adapter, s.Output, s.Matches); }
         RecState State()
         {
             Recorder r = R; RecState s = new RecState { On = S.Replay, Saving = saving, Error = error, Game = game != null ? game.Name : "", Exe = game != null ? game.Exe : "", Last = last, Serial = serial, KeyError = keyError, Max = S.ReplayMin * 60, Seen = seen, Near = near, Making = makingGame, Que = wantLong && alvo != null ? alvo.Nome : "", Wait = game != null && line.Count > 0 ? "1" : "" };

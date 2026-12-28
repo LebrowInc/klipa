@@ -22,7 +22,7 @@ using IOPath = System.IO.Path;
 [assembly: System.Reflection.AssemblyDescription("Guarda os últimos minutos do seu jogo")]
 [assembly: System.Reflection.AssemblyCompany(Klipa.Logo.Autor)]
 [assembly: System.Reflection.AssemblyCopyright("© 2026 " + Klipa.Logo.Autor)]
-[assembly: System.Reflection.AssemblyVersion("0.22.0.0")]
+[assembly: System.Reflection.AssemblyVersion("0.23.0.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
 namespace Klipa

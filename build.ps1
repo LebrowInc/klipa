@@ -4,7 +4,7 @@ param([switch]$SoMotor,[string]$Pasta="dist",[ValidateSet('tudo','editor','recor
 $ErrorActionPreference = 'Stop'
 $raiz = $PSScriptRoot; $fw = "$env:WINDIR\Microsoft.NET\Framework64\v4.0.30319"; $out = Join-Path $raiz $Pasta; New-Item -ItemType Directory -Force $out | Out-Null
 $refs = 'System.dll','System.Core.dll','System.Xaml.dll','System.Web.Extensions.dll','System.Drawing.dll','System.Windows.Forms.dll','WPF\WindowsBase.dll','WPF\PresentationCore.dll','WPF\PresentationFramework.dll' | ForEach-Object { "/r:$fw\$_" }
-$motor = 'Seguro','Interop','Gpu','Model','Receitas','Gif','Media','Compositor','Audio','Estudio','Player','Export','Assist','Reverso','Trilhas','Olho','Janela','Recorder','Partidas','Music','Sons','Legendas'
+$motor = 'Vinculo','Falado','Formas','Seguro','Interop','Gpu','Model','Receitas','Gif','Media','Compositor','Audio','Estudio','Player','Export','Assist','Reverso','Trilhas','Olho','Janela','Recorder','Partidas','Music','Sons','Legendas'
 # O reconhecedor de fala usa o executor de redes do próprio Windows. A descrição dele também já vem no Windows.
 $fala = @('Windows.AI','Windows.Foundation','Windows.Storage','Windows.Media','Windows.Graphics' | ForEach-Object { "/r:$env:WINDIR\System32\WinMetadata\$_.winmd" }) + @('System.Runtime','System.Collections','System.Runtime.WindowsRuntime','System.Runtime.InteropServices.WindowsRuntime' | ForEach-Object { "/r:$fw\$_.dll" })
 $listas = @{
@@ -20,7 +20,7 @@ function Letras($programa, [switch]$Extras) {
 # Os programas da placa de vídeo saem daqui prontos. Compilar na abertura custava 1 a 3 segundos; só refaz o que mudou em shaders.hlsl, efeitos.hlsl, passagens.hlsl e transicoes.
 function Placa {
   $pasta = "$raiz\placa"; $sha = [Security.Cryptography.SHA256]::Create(); New-Item -ItemType Directory -Force $pasta | Out-Null; $fila = @()
-  $desenho = [IO.File]::ReadAllText("$raiz\src\shaders.hlsl"); foreach ($e in 'VS','Copy','Blur','Main','MainX','Menor','Mover','Alisar','Meio','Mistura','Dez') { $fila += ,@($e, $e, $(if ($e -eq 'VS') { 'vs_4_0' } else { 'ps_4_0' }), $desenho) }
+  $desenho = [IO.File]::ReadAllText("$raiz\src\shaders.hlsl"); foreach ($e in 'VS','Copy','Mosaico','Blur','Main','MainX','Menor','Mover','Alisar','Meio','Mistura','Dez') { $fila += ,@($e, $e, $(if ($e -eq 'VS') { 'vs_4_0' } else { 'ps_4_0' }), $desenho) }
   $base = [IO.File]::ReadAllText("$raiz\src\transicoes\_base.hlsl"); foreach ($t in Get-ChildItem "$raiz\src\transicoes\*.hlsl") { if ($t.BaseName -ne '_base') { $fila += ,@("T_$($t.BaseName)", 'T', 'ps_4_0', ($base + [IO.File]::ReadAllText($t.FullName))) } }
   $nossas = [regex]::Split([IO.File]::ReadAllText("$raiz\src\passagens.hlsl"), '(?m)^(?=//# )'); foreach ($t in $nossas) { if ($t -match '^//# (\w+)') { $fila += ,@("T_$($Matches[1])", 'T', 'ps_4_0', ($base + $nossas[0] + $t.Substring($t.IndexOf("`n")))) } }
   $efeitos = [regex]::Split([IO.File]::ReadAllText("$raiz\src\efeitos.hlsl"), '(?m)^(?=//[#=] )'); foreach ($e in $efeitos) { if ($e -match '^//# (\w+) ') { $fila += ,@("E_$($Matches[1])", 'Main', 'ps_4_0', ($efeitos[0] + $e.Substring($e.IndexOf("`n")))) } }

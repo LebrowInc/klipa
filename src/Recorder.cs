@@ -184,7 +184,7 @@ namespace Klipa
 
     public sealed class RecordOptions
     {
-        public IntPtr Window; /* só esta janela */ public string Nome = "Tela"; public IntPtr Monitor; /* se vier, vale no lugar de Adapter e Output */ public bool Frames; public int Adapter, Output, Height, Fps = 60, Quality = 1; public bool Cursor = true, System_ = true, Mic; public string MicId; public double SysGain = 1, MicGain = 1.3; /* com o som do PC e o microfone ligados, o clipe leva também cada um na sua faixa */ public bool Split; public double Minutes = 5; public string Buffer, Folder; public bool Hevc; /* nome do jogo: a fita guarda a partida inteira, até este tanto de GB */ public string Match; public double MatchLimit = 20; /* o programa do jogo: com ele, o som dos outros vai numa faixa própria, ou fica de fora */ public int Pid; public bool Others = true;
+        public IntPtr Window; /* só esta janela */ public string Nome = "Tela"; public IntPtr Monitor; /* se vier, vale no lugar de Adapter e Output */ public bool Frames; public int Adapter, Output, Height, Fps = 60, Quality = 1; public bool Cursor = true, System_ = true, Mic, MicClean; public string MicId; public double SysGain = 1, MicGain = 1.3; /* com o som do PC e o microfone ligados, o clipe leva também cada um na sua faixa */ public bool Split; public double Minutes = 5; public string Buffer, Folder; public bool Hevc; /* nome do jogo: a fita guarda a partida inteira, até este tanto de GB */ public string Match; public double MatchLimit = 20; /* o programa do jogo: com ele, o som dos outros vai numa faixa própria, ou fica de fora */ public int Pid; public bool Others = true;
         public string SysId; /* o driver já caiu gravando em HEVC neste computador */ public static bool SemHevc; static int hevc; /// <summary>A placa grava HEVC e o Windows abre? Se faltar um dos dois, fica no H.264.</summary>
         public static bool CanHevc { get { if (SemHevc) return false; if (hevc == 0) hevc = MF.HardwareEncoder(G.HEVC) != null && MF.Opens(G.HEVC) ? 1 : 2; return hevc == 1; } }
         /// <summary>Bits por segundo no movimento. Medido com CS2: HEVC a 80% empata com o H.264 em qualidade.</summary>
@@ -290,7 +290,7 @@ namespace Klipa
                     sys = new PcmStore(dir, "s"); cs = new AudioCapture(() => Pid, false, (d, c, q) => sys.Write(d, c, FromQpc(q))); if (o.Others) { oth = new PcmStore(dir, "o"); co = new AudioCapture(() => Pid, true, (d, c, q) => oth.Write(d, c, FromQpc(q))); }
                 }
                 else if (o.System_) { sys = new PcmStore(dir, "s"); cs = new AudioCapture(true, o.SysId, (d, c, q) => sys.Write(d, c, FromQpc(q))); }
-                if (o.Mic && !Ensaio) { mic = new PcmStore(dir, "m"); cm = new AudioCapture(false, o.MicId, (d, c, q) => mic.Write(d, c, FromQpc(q))); }
+                if (o.Mic && !Ensaio) { mic = new PcmStore(dir, "m"); MicLimpo lp = o.MicClean ? new MicLimpo() : null; cm = new AudioCapture(false, o.MicId, (d, c, q) => { double at = FromQpc(q); if (lp != null) at = lp.Passar(d, c, at); mic.Write(d, c, at); }); }
                 seg = new Seg { File = Path.Combine(dir, "v" + n++ + ".mp4") }; try { cur = NewEncoder(sg.Gpu, seg.File); } catch (Exception e) { if (!o.Hevc || Math.Max(W, H) > 4096) throw; Log.Write("HEVC não abriu, gravando em H.264", e); o.Hevc = false; cur = NewEncoder(sg.Gpu, seg.File); } seg.Start = Now; lock (segs) segs.Add(seg); Running = true; Raise();
                 double frame = 1.0 / o.Fps; long idx = 0; double lastPrune = 0; Stopwatch sw = new Stopwatch();
                 while (!quit)
