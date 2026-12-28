@@ -9,7 +9,7 @@ $motor = 'Vinculo','Falado','Formas','Seguro','Interop','Gpu','Model','Receitas'
 $fala = @('Windows.AI','Windows.Foundation','Windows.Storage','Windows.Media','Windows.Graphics' | ForEach-Object { "/r:$env:WINDIR\System32\WinMetadata\$_.winmd" }) + @('System.Runtime','System.Collections','System.Runtime.WindowsRuntime','System.Runtime.InteropServices.WindowsRuntime' | ForEach-Object { "/r:$fw\$_.dll" })
 $listas = @{
   motor    = $motor + 'Fala','Ouvido','Voz','SelfTest','Settings','EngineMain','Clipes','Marca','Ui','Apoio','Novo','Jogadas'
-  recorder = $motor + 'Queda','Escolha','Settings','Teclas','Jogos','Acervo','Herois','Cenas','Aviso','Agente','Ui','Marca','Vidro','Apoio','Fita','Clipes','Novo','NovoCartao','Jogadas','RecTela','Cantinho','RecAjustes','RecTest'
+  recorder = $motor + 'Queda','Escolha','Settings','Lugar','Teclas','Jogos','Acervo','Herois','Cenas','Aviso','Agente','Ui','Marca','Vidro','Apoio','Fita','Clipes','Novo','NovoCartao','Jogadas','RecTela','Cantinho','RecAjustes','RecTest'
   editor   = @(Get-ChildItem "$raiz\src\*.cs" | ForEach-Object BaseName | Where-Object { $_ -notin 'EngineMain','Queda','Escolha','Jogos','Acervo','Herois','Cenas','Aviso','Agente','Jogadas','Fita','RecTela','Cantinho','RecAjustes','RecTest','SelfTest' })
 }
 # As letras vão dentro de cada programa, no formato que o Windows usa para achar recursos (<programa>.g.resources).

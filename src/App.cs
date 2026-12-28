@@ -10,7 +10,7 @@ using System.Windows.Threading;
 [assembly: System.Reflection.AssemblyDescription("Editor de vídeo")]
 [assembly: System.Reflection.AssemblyCompany(Klipa.Logo.Autor)]
 [assembly: System.Reflection.AssemblyCopyright("© 2026 " + Klipa.Logo.Autor)]
-[assembly: System.Reflection.AssemblyVersion("0.23.0.0")]
+[assembly: System.Reflection.AssemblyVersion("0.23.1.0")]
 [assembly: System.Runtime.Versioning.TargetFramework(".NETFramework,Version=v4.8", FrameworkDisplayName = ".NET Framework 4.8")]
 
 namespace Klipa
@@ -31,7 +31,7 @@ namespace Klipa
             Log.Bring(); bool first; using (Mutex m = new Mutex(true, "Klipa.Unico", out first))
             {
                 if (!first) { try { if (args.Length > 0 && File.Exists(args[0])) File.WriteAllLines(Inbox, args); } catch (IOException) { } PostMessage((IntPtr)0xffff, ShowMsg, IntPtr.Zero, IntPtr.Zero); return 0; }
-                AppDomain.CurrentDomain.UnhandledException += (o, e) => Log.Write("erro fatal: " + e.ExceptionObject); Application app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose }; Settings s = Settings.Load(); Setup(app, s); MainWindow w = new MainWindow(s); app.MainWindow = w;
+                AppDomain.CurrentDomain.UnhandledException += (o, e) => Log.Write("erro fatal: " + e.ExceptionObject); Application app = new Application { ShutdownMode = ShutdownMode.OnMainWindowClose }; Settings s = Settings.Load(); Setup(app, s); MainWindow w = new MainWindow(s); app.MainWindow = w; w.Paineis(Lugar.Volta(w, "editor")); w.Closing += delegate { Lugar.Guarda(w, "editor", w.Paineis()); };
                 app.DispatcherUnhandledException += (o, e) => { Log.Write("tela", e.Exception); e.Handled = true; w.Notice("Algo deu errado: " + e.Exception.Message + " Seu trabalho continua aberto.", true); }; w.Show(); w.Started(args.Where(a => !a.StartsWith("--")).ToArray()); return app.Run();
             }
         }

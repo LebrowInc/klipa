@@ -103,7 +103,7 @@ namespace Klipa
         /// <summary>Começa a ouvir quando um jogo que conta os abates abre, e para quando ele fecha.</summary>
         void Plays_()
         {
-            string want = S.Plays && game != null && R != null && R.Running && Jogadas.Sabe(game.Name) ? game.Name : ""; if (R != null) R.Olhar = want == Jogadas.Val && plays != null && playsOf == want ? plays.Olhar : (Action<byte[], int, int, double, double>)null; if (want == playsOf) return; playsOf = want; if (plays != null) { plays.Dispose(); plays = null; } if (want == "") return;
+            string want = S.Plays && game != null && alvo == null && R != null && R.Running && Jogadas.Sabe(game.Name) ? game.Name : ""; if (R != null) R.Olhar = want == Jogadas.Val && plays != null && playsOf == want ? plays.Olhar : (Action<byte[], int, int, double, double>)null; if (want == playsOf) return; playsOf = want; if (plays != null) { plays.Dispose(); plays = null; } if (want == "") return;
             string cfg = ""; if (Jogadas.Pedem.Contains(want)) { cfg = Onde(want, game.Exe, test); Jogadas.Pedir(want, cfg, true); } plays = new Jogadas(want, cfg, ago => { Stopwatch w = Stopwatch.StartNew(); ui.Post(delegate { if (R != null && playsOf != "") R.MarkAgo(ago + w.Elapsed.TotalSeconds); }, null); });
         }
         void Leave(DateTime now) { if (R != null) { R.EndMatch(); over = R.Dir; } lastGame = game.Name; game = null; goneAt = DateTime.MaxValue; graceEnd = now.AddSeconds(Grace); }
@@ -163,7 +163,7 @@ namespace Klipa
         static bool Tried(string d) { try { string f = Path.Combine(d, "tentativas.txt"); int n = File.Exists(f) ? File.ReadAllLines(f).Length : 0; File.AppendAllText(f, DateTime.Now.ToString("s") + "\n"); return n >= 2; } catch (Exception) { return !Directory.Exists(d); } }
 
         // ---------------- salvar ----------------
-        string Where() { return Path.Combine(S.ClipFolder, Games.Folder(game != null ? game.Name : DateTime.UtcNow < graceEnd ? lastGame : alvo != null ? alvo.Nome : "Tela")); }
+        string Where() { return Path.Combine(S.ClipFolder, Games.Folder(alvo != null ? alvo.Nome : game != null ? game.Name : DateTime.UtcNow < graceEnd ? lastGame : "Tela")); }
         void Clip(double from, double to)
         {
             Recorder r = R; if (r == null || !r.Running && !r.Frozen) { Say(new Sticker.Card { Title = "Nada para salvar ainda", Sub = S.Replay ? "Começa quando um jogo abrir" : "A Live Screen está desligada" }, 3200); return; } if (saving) return; double sec = to > from ? to - from : Math.Min(r.Available, S.ReplayMin * 60); r.Folder = Where();
@@ -179,24 +179,29 @@ namespace Klipa
         /// <summary>O que a gravação direta grava quando não tem jogo: uma tela ou uma janela, com ou sem som.</summary>
         sealed class Alvo
         {
-            public IntPtr Wnd; public int Pid, Adapter, Output; public bool Som; public string Nome = "Tela";
-            public void Vale(RecordOptions o, Settings s) { o.Monitor = Wnd != IntPtr.Zero ? Native.MonitorFromWindow(Wnd, 2) : IntPtr.Zero; o.Window = Wnd; o.Adapter = Adapter; o.Output = Output; o.Pid = Som && Wnd != IntPtr.Zero && SomDe.Works ? Pid : 0; if (o.Pid != 0) o.SysId = null; o.System_ = Som; o.Mic = Som && s.Mic; o.Others = false; o.Match = null; o.Nome = Nome; }
+            public IntPtr Wnd, Mon; public int Pid, Adapter, Output; public bool Som, Voz; public string Nome = "Tela";
+            public void Vale(RecordOptions o, Settings s) { o.Monitor = Wnd != IntPtr.Zero ? Native.MonitorFromWindow(Wnd, 2) : Mon; o.Window = Wnd; o.Adapter = Adapter; o.Output = Output; o.Pid = Som && Wnd != IntPtr.Zero && SomDe.Works ? Pid : 0; if (o.Pid != 0) o.SysId = null; o.System_ = Som; o.Mic = Voz; o.Others = false; o.Match = null; o.Nome = Nome; }
         }
         Alvo alvo; bool trocar;
         /// <param name="que">tela|placa|saída ou janela|programa; vazio grava como da outra vez</param>
-        void Direto(string que, long wnd, bool som)
+        void Direto(string que, long wnd, bool som, bool voz)
         {
-            if (wantLong || saving || que == "" || game != null) { ToggleLong(); return; } string[] p = que.Split('|'); Alvo a = new Alvo { Som = som };
-            if (p[0] == "janela") { a.Wnd = (IntPtr)wnd; if (!WindowGrab.IsWindow(a.Wnd)) { Say(new Sticker.Card { Title = "Não deu para gravar", Sub = "Essa janela já fechou" }, 4000); return; } a.Pid = Games.Owner(a.Wnd); a.Nome = Games.NameOf(Games.PathOf(a.Pid), IntPtr.Zero); } else { int x; a.Adapter = p.Length > 1 && int.TryParse(p[1], out x) ? x : 0; a.Output = p.Length > 2 && int.TryParse(p[2], out x) ? x : 0; }
-            S.DirQue = que; S.DirSom = som; S.Save(); if (R != null) Drop(); alvo = a; ToggleLong();
+            if (wantLong || saving || que == "") { ToggleLong(); return; } string[] p = que.Split('|'); Alvo a = new Alvo { Som = som, Voz = voz }; bool jogo = game != null && p[0] == "janela" && p.Length > 1 && string.Equals(p[1], game.Exe, StringComparison.OrdinalIgnoreCase); if (jogo) wnd = game.Wnd.ToInt64();
+            Lembra(som, voz); if (jogo && som == S.SysAudio && voz == S.Mic) { ToggleLong(); return; } // o jogo já está na fita com esses sons: a partida continua inteira
+            if (jogo && Games.IsIconic(game.Wnd)) { a.Mon = game.Monitor; a.Nome = game.Name; } else
+            if (p[0] == "janela") { a.Wnd = (IntPtr)wnd; if (!WindowGrab.IsWindow(a.Wnd)) { Say(new Sticker.Card { Title = "Não deu para gravar", Sub = "Essa janela já fechou" }, 4000); return; } Games.Ergue(a.Wnd); a.Pid = Games.Owner(a.Wnd); a.Nome = Games.NameOf(Games.PathOf(a.Pid), IntPtr.Zero); } else { int x; a.Adapter = p.Length > 1 && int.TryParse(p[1], out x) ? x : 0; a.Output = p.Length > 2 && int.TryParse(p[2], out x) ? x : 0; }
+            if (!jogo) { S.DirQue = que; S.Save(); } Mira(a);
         }
+        void Lembra(bool som, bool voz) { if (S.DirSom == som && S.Voz == voz) return; S.DirSom = som; S.DirVoz = voz; S.Save(); }
+        /// <summary>Com um jogo aberto, o que já foi gravado da partida fica guardado, e ela volta a gravar depois.</summary>
+        void Mira(Alvo a) { if (R != null) { R.EndMatch(); Drop(); } alvo = a; ToggleLong(); }
         void ToggleLong()
         {
             Recorder r = R; if (saving) return; if (wantLong && r != null && r.ManualFrom >= 0) { double len = r.Now - r.ManualFrom; r.Folder = Where(); wantLong = false; trocar = alvo != null; /* antes de salvar, senão o vigia recomeça a gravação no meio */ Work(r.StopManual, "Gravação salva", Teclas.Span(len) + Of()); return; }
             if (wantLong) { wantLong = false; if (alvo != null) { alvo = null; Drop(); } Sync(); return; } wantLong = true; retryAt = DateTime.MinValue; Sync(); if (R != null) { int n = 0; System.Windows.Forms.Timer t = new System.Windows.Forms.Timer { Interval = 60 }; t.Tick += delegate { if (R == null || R.Running || R.Error != null || ++n > 100) { t.Dispose(); Sync(); if (R == null && error != "") Say(new Sticker.Card { Title = "Não deu para gravar", Sub = error }, 5000); } }; t.Start(); }
         }
         /// <summary>" de Minecraft", para o cartão dizer de onde veio.</summary>
-        string Of() { string g = alvo != null && alvo.Wnd != IntPtr.Zero ? alvo.Nome : game != null ? game.Name : DateTime.UtcNow < graceEnd ? lastGame : ""; return g == "" ? "" : " de " + g; }
+        string Of() { string g = alvo != null ? (alvo.Wnd != IntPtr.Zero ? alvo.Nome : "") : game != null ? game.Name : DateTime.UtcNow < graceEnd ? lastGame : ""; return g == "" ? "" : " de " + g; }
         /// <summary>O último quadro da fita, para o cartão mostrar o que foi salvo.</summary>
         string Peek() { Recorder r = R; if (r == null) return ""; double[] f = r.FrameTimes; return f.Length == 0 ? "" : Recorder.FrameFile(r.Dir, f[f.Length - 1]); }
         void Work(Func<string> job, string title, string detail)
@@ -221,8 +226,10 @@ namespace Klipa
                     {
                         case "ligar": S.Replay = q.A > 0; S.Save(); error = ""; retryAt = DateTime.MinValue; if (!S.Replay) graceEnd = DateTime.MinValue; Tick(); break;
                         case "clipar": Clip(q.A, q.B); break;
-                        case "direto": Direto(q.T ?? "", (long)q.A, q.B > 0); break;
+                        case "direto": Direto(q.T ?? "", (long)q.A, ((int)q.B & 1) != 0, ((int)q.B & 2) != 0); break;
+                        case "sons": Lembra(((int)q.B & 1) != 0, ((int)q.B & 2) != 0); break;
                         case "outra": Outra(); break;
+                        case "tecla": if (test) Atalho(); break;
                         case "cair": if (test) Queda.Finge(); break;
                         case "marcar": Moment(); break;
                         case "ajustar": Adjust(new JavaScriptSerializer().Deserialize<Settings>(q.T)); break;
@@ -246,7 +253,7 @@ namespace Klipa
         void Recheck() { if (game != null && Games.Judge(game.Exe, S) == 0) { if (R != null) R.NoMatch(); game = null; graceEnd = DateTime.MinValue; } Tick(); }
         void Adjust(Settings n)
         {
-            string a = Sign(S); if (n.Plays != S.Plays) Ask_(n.Plays); n.MyGames = S.MyGames; n.NotGames = S.NotGames; n.Replay = S.Replay; n.DirQue = S.DirQue; n.DirSom = S.DirSom; S = n; S.Save(); if (!paused) Keys_(); if (R != null) R.Tune(S.ReplayMin, S.SysGain, S.MicGain, S.SplitSound, S.MatchLimit); if (Sign(S) != a && R != null && R.ManualFrom < 0 && !saving) Drop(); Sync();
+            string a = Sign(S); if (n.Plays != S.Plays) Ask_(n.Plays); n.MyGames = S.MyGames; n.NotGames = S.NotGames; n.Replay = S.Replay; n.DirQue = S.DirQue; if (n.SysAudio == S.SysAudio) n.DirSom = S.DirSom; else n.DirSom = n.SysAudio; /* quem mexe no microfone dos Ajustes quer isso valendo em tudo */ n.DirVoz = n.Mic == S.Mic ? S.DirVoz : null; S = n; S.Save(); if (!paused) Keys_(); if (R != null) R.Tune(S.ReplayMin, S.SysGain, S.MicGain, S.SplitSound, S.MatchLimit); if (Sign(S) != a && R != null && R.ManualFrom < 0 && !saving) Drop(); Sync();
         }
         /// <summary>Só o que obriga a recomeçar a gravação.</summary>
         static string Sign(Settings s) { return string.Join("|", s.RecFps, s.RecHeight, s.RecQuality, s.RecH264, s.SysId, s.Cursor, s.SysAudio, s.OtherSound, s.Mic, s.MicId, s.MicClean, s.Adapter, s.Output, s.Matches); }
@@ -259,7 +266,7 @@ namespace Klipa
         // ---------------- teclas, bandeja e fim ----------------
         void Free_() { Native.UnregisterHotKey(Handle, 1); Native.UnregisterHotKey(Handle, 2); Native.UnregisterHotKey(Handle, 3); Native.UnregisterHotKey(Handle, 4); }
         void Keys_() { Free_(); if (test) return; keyError = ""; if (!Teclas.Register(Handle, 1, S.HotSave)) keyError = S.HotSave; if (!Teclas.Register(Handle, 2, S.HotRec)) keyError = S.HotRec; if (!Teclas.Register(Handle, 3, S.HotMark)) keyError = S.HotMark; if (!Teclas.Register(Handle, 4, S.HotCut)) Log.Write("a tecla de separar as partidas já é de outro programa: " + S.HotCut); }
-        protected override void WndProc(ref Message m) { if (m.Msg == 0x0312) { if ((int)m.WParam == 1) Clip(0, 0); else if ((int)m.WParam == 2) Pede(); else if ((int)m.WParam == 3) Moment(); else if ((int)m.WParam == 4) Outra(); } else if (m.Msg == 0x16 && m.WParam != IntPtr.Zero) { Recorder r = R; R = null; if (r != null) { r.Pressa = true; r.Dispose(); } } base.WndProc(ref m); }
+        protected override void WndProc(ref Message m) { if (m.Msg == 0x0312) { if ((int)m.WParam == 1) Clip(0, 0); else if ((int)m.WParam == 2) Atalho(); else if ((int)m.WParam == 3) Moment(); else if ((int)m.WParam == 4) Outra(); } else if (m.Msg == 0x16 && m.WParam != IntPtr.Zero) { Recorder r = R; R = null; if (r != null) { r.Pressa = true; r.Dispose(); } } base.WndProc(ref m); }
         void Tray()
         {
             tray = new NotifyIcon { Text = "Klipa Recorder" }; using (Stream i = System.Reflection.Assembly.GetExecutingAssembly().GetManifestResourceStream("klipa.ico")) Sinais(i); tray.Visible = true; tray.MouseClick += (o, e) => { if (e.Button == MouseButtons.Left) Canto(); }; tray.MouseMove += delegate { if (game == null) Telinha(""); }; /* o ponteiro chegou perto: a telinha já fica pronta */ tray.MouseDoubleClick += (o, e) => { if (e.Button == MouseButtons.Left) Window_(); };
@@ -268,8 +275,15 @@ namespace Klipa
         DateTime cantoEnd; [DllImport("user32.dll")] static extern bool AllowSetForegroundWindow(int pid);
         /// <summary>O painel ao lado do relógio. Se ele acabou de fechar por causa deste mesmo clique, a pessoa queria fechar.</summary>
         void Canto() { if ((DateTime.UtcNow - cantoEnd).TotalMilliseconds < 500) return; Telinha("canto"); }
-        /// <summary>A tecla ou o menu pediu para gravar direto. No jogo, começa na hora; fora dele, pergunta o quê.</summary>
-        void Pede() { if (wantLong || game != null || saving) ToggleLong(); else Telinha("direto"); }
+        /// <summary>O menu do ícone: um clique sempre pergunta o que gravar.</summary>
+        void Pede() { if (wantLong || saving) ToggleLong(); else Telinha("direto"); }
+        /// <summary>A tecla nunca pergunta: grava o que está na frente. O jogo, o programa ou, se não houver um dos dois, a tela onde a pessoa está.</summary>
+        void Atalho()
+        {
+            IntPtr h = Games.GetForegroundWindow(); int pid = Games.Owner(h); if (wantLong || saving) { ToggleLong(); return; } if (game != null && (h == IntPtr.Zero || pid == game.Pid)) { Direto("janela|" + game.Exe, 0, S.DirSom, S.Voz); return; }
+            if (h != IntPtr.Zero && Games.Ours(Games.Bare(Games.PathOf(pid))) && Games.TitleOf(h) == "Gravar direto") { Telinha("direto"); return; } // com a pergunta aberta, a tecla confirma
+            Alvo a = new Alvo { Som = S.DirSom, Voz = S.Voz }; Vista v = WindowGrab.Works ? Games.Janelas().FirstOrDefault(x => x.Wnd == h) : null; if (v != null) { a.Wnd = h; a.Pid = pid; a.Nome = Games.NameOf(v.Exe, IntPtr.Zero); } else a.Mon = Native.MonitorFromWindow(h, 1); Mira(a);
+        }
         /// <summary>Um programa à parte cuida das telas pequenas, e fica pronto por uns minutos para abrir na hora. Com um jogo aberto ele sai da memória.</summary>
         void Telinha(string what)
         {

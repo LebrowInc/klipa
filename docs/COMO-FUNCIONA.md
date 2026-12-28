@@ -95,7 +95,7 @@ Alt+F7 (`Agent.Outra`) fecha a partida em um vídeo e começa outra sem sair do 
 
 ### Gravar direto
 
-Alt+F9 pergunta o que gravar: uma tela ou uma janela, com ou sem som (`src/Escolha.cs`). A mesma lista aparece na janela, no cantinho e, pela tecla, no alto da tela. Com um jogo na frente ele começa sem perguntar. Uma janela só é gravada pelo Windows.Graphics.Capture (`src/Janela.cs`), que pede o Windows 10 de 2018 (versão 1803) ou mais novo; se ela fechar, o vídeo é salvo ali.
+O clique sempre pergunta o que gravar: uma tela ou uma janela, com ou sem o som do PC e a voz (`src/Escolha.cs`), e guarda a escolha. A mesma lista aparece na janela, no cantinho e, pelo menu do ícone, no alto da tela; com um jogo aberto, ele vem marcado. Alt+F9 nunca pergunta (`Agent.Atalho`): grava o jogo, o programa da frente ou a tela, com o som da última escolha. Gravar outra coisa com o jogo aberto fecha a partida ali e começa outra depois. Uma janela só é gravada pelo Windows.Graphics.Capture (`src/Janela.cs`), que pede o Windows 10 de 2018 (versão 1803) ou mais novo; se ela fechar, o vídeo é salvo ali.
 
 ### Quando o driver da placa cai
 
@@ -204,7 +204,7 @@ Vem desligado. Com um limite, `Clips.Trim` roda depois de cada clipe salvo e man
 
 - `build.ps1`: compila tudo. Não baixa nada. `-So editor` ou `-So recorder` compila um só; `-SoMotor` compila o testador do motor.
 - `testar.sh`: motor de vídeo e som. A parte 6 é a da voz separada, com uma fala feita por conta; a 7, a da partida inteira.
-- `testar-tela.sh`: janela do Editor, com fotos em `teste/ui`. A parte 3 mede se a agulha anda lisa na velocidade do monitor; a 4 é a das transições; a 5 mede a rolagem das listas; a 6 refaz as fotos de `docs/fotos`; a 7 confere o que entrou na 0.9; a 8, as legendas; a 9 usa o reconhecedor de verdade, com o caminho dele em `KLIPA_FALA` e uma pasta de falas em WAV em `KLIPA_VOZ`. A 10 confere importar, projeto novo e painel do projeto; a 11 mede com arquivos de verdade, um caminho por linha no arquivo de `KLIPA_LISTA`; a 12 é a tela dos efeitos sonoros, a 13, a da voz separada, a 14, a das bolinhas de surgir e sumir e das faixas iguais, a 15, a de grudar nos cortes, a 16, a da gota da agulha, das cores e dos tipos de linha do tempo, e a 17, a dos filtros e efeitos. Com `KLIPA_FALA` e `KLIPA_VOZ`, a parte "fala" do motor também roda.
+- `testar-tela.sh`: janela do Editor, com fotos em `teste/ui`. A parte 3 mede se a agulha anda lisa na velocidade do monitor; a 4 é a das transições; a 5 mede a rolagem das listas; a 6 refaz as fotos de `docs/fotos`; a 7 confere o que entrou na 0.9; a 8, as legendas; a 9 usa o reconhecedor de verdade, com o caminho dele em `KLIPA_FALA` e uma pasta de falas em WAV em `KLIPA_VOZ`. A 10 confere importar, projeto novo e painel do projeto; a 11 mede com arquivos de verdade, um caminho por linha no arquivo de `KLIPA_LISTA`; a 12 é a tela dos efeitos sonoros, a 13, a da voz separada, a 14, a das bolinhas de surgir e sumir e das faixas iguais, a 15, a de grudar nos cortes, a 16, a da gota da agulha, das cores e dos tipos de linha do tempo, e a 17, a dos filtros e efeitos. Com `KLIPA_FALA` e `KLIPA_VOZ`, a parte "fala" do motor também roda. A 21 abre cada tela em nove tamanhos de janela e procura botão cortado ou fora de alcance.
 - `testar-rec.sh`: Recorder. As partes 1 e 3 só fotografam as telas; a 2 grava a tela por alguns segundos com um jogo de mentira e apaga os clipes no fim.
 - `testar-instalador.sh`: instala e remove os dois numa pasta de teste, sem mexer no registro.
 - `icone.ps1`: desenha os ícones.

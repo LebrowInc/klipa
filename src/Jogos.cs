@@ -12,7 +12,7 @@ namespace Klipa
 {
     /// <summary>Sure é falso quando a única pista é estar em foco e em tela cheia.</summary>
     public sealed class Game { public int Pid; public IntPtr Wnd, Monitor; public string Exe = "", Name = ""; public bool Sure; }
-    public sealed class Vista { public IntPtr Wnd; public int Pid; public string Exe = "", Title = ""; }
+    public sealed class Vista { public IntPtr Wnd; public int Pid; public string Exe = "", Title = ""; public bool Min; }
     public sealed class OpenApp { public string Exe = "", Title = ""; }
 
     public static class Games
@@ -23,7 +23,7 @@ namespace Klipa
         [DllImport("user32.dll")] static extern int GetWindowThreadProcessId(IntPtr h, out int pid);
         [DllImport("user32.dll")] public static extern bool GetWindowRect(IntPtr h, out RECT r);
         [DllImport("user32.dll")] static extern bool IsWindow(IntPtr h);
-        [DllImport("user32.dll")] static extern bool IsIconic(IntPtr h);
+        [DllImport("user32.dll")] public static extern bool IsIconic(IntPtr h);
         [DllImport("user32.dll")] static extern bool IsWindowVisible(IntPtr h);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetWindowText(IntPtr h, StringBuilder s, int n);
         [DllImport("user32.dll", CharSet = CharSet.Unicode)] static extern int GetClassName(IntPtr h, StringBuilder s, int n);
@@ -63,7 +63,7 @@ claude chatgpt vmware vmplayer virtualboxvm virtualbox parsecd parsec anydesk te
 
         // ---------------- a janela ----------------
         static string ClassOf(IntPtr h) { StringBuilder s = new StringBuilder(128); GetClassName(h, s, 128); return s.ToString(); }
-        static string TitleOf(IntPtr h) { StringBuilder s = new StringBuilder(200); GetWindowText(h, s, 200); return s.ToString().Trim(); }
+        public static string TitleOf(IntPtr h) { StringBuilder s = new StringBuilder(200); GetWindowText(h, s, 200); return s.ToString().Trim(); }
         /// <summary>De quem é a janela. Os programas da loja do Windows ficam dentro de uma moldura que é de outro processo.</summary>
         public static int Owner(IntPtr h) { int pid; GetWindowThreadProcessId(h, out pid); if (h != IntPtr.Zero && ClassOf(h) == "ApplicationFrameWindow") { IntPtr c = FindWindowEx(h, IntPtr.Zero, "Windows.UI.Core.CoreWindow", null); if (c != IntPtr.Zero) GetWindowThreadProcessId(c, out pid); } return pid; }
         public static string PathOf(int pid)
@@ -83,7 +83,7 @@ claude chatgpt vmware vmplayer virtualboxvm virtualbox parsecd parsec anydesk te
         public static bool Marked(List<string> l, string exe) { return l.Any(m => Same(m, exe)); }
         /// <summary>A escolha da pessoa sobre um programa ou uma pasta: 1 é jogo, 0 não é, -1 volta ao automático.</summary>
         public static void Mark(Settings s, string p, int how) { s.MyGames.RemoveAll(m => Same(p, m)); s.NotGames.RemoveAll(m => Same(p, m) || how == 1 && Same(m, p)); if (how == 1) s.MyGames.Add(p); else if (how == 0) s.NotGames.Add(p); lock (cache) cache.Clear(); }
-        static string Bare(string exe) { return Path.GetFileNameWithoutExtension(exe); }
+        public static string Bare(string exe) { return Path.GetFileNameWithoutExtension(exe); }
         /// <summary>Os programas do próprio Klipa, com o instalador e o removedor.</summary>
         public static bool Ours(string n) { return n.StartsWith("Klipa", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Instalar Klipa", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Remover Klipa", StringComparison.OrdinalIgnoreCase) || n.StartsWith("Clipa ", StringComparison.OrdinalIgnoreCase) || n.StartsWith("motor-teste", StringComparison.OrdinalIgnoreCase); }
         /// <summary>Não está em nenhuma lista do que nunca é jogo.</summary>
@@ -135,9 +135,12 @@ claude chatgpt vmware vmplayer virtualboxvm virtualbox parsecd parsec anydesk te
         }
 
         /// <summary>As janelas que dá para gravar sozinhas, a da frente primeiro.</summary>
+        [DllImport("user32.dll")] static extern bool ShowWindow(IntPtr h, int n);
+        /// <summary>Uma janela minimizada não tem imagem para gravar: ela volta para a tela.</summary>
+        public static void Ergue(IntPtr h) { if (IsIconic(h)) ShowWindow(h, 9); }
         public static List<Vista> Janelas()
         {
-            List<Vista> l = new List<Vista>(); Windows(h => { RECT r; if (!Shown(h) || IsIconic(h) || !GetWindowRect(h, out r) || r.R - r.L < 200 || r.B - r.T < 120) return true; int p = Owner(h); if (p == 0 || p == Me) return true; string t = TitleOf(h), exe = PathOf(p), n = exe == "" ? "" : Bare(exe); if (t == "" || n == "" || Ours(n) || ClassOf(h) == "Progman" || Set("applicationframehost textinputhost shellexperiencehost searchhost startmenuexperiencehost lockapp").Contains(n)) return true; l.Add(new Vista { Wnd = h, Pid = p, Exe = exe, Title = t }); return true; }); return l;
+            List<Vista> l = new List<Vista>(); Windows(h => { RECT r; bool min = IsIconic(h); if (!Shown(h) || !min && (!GetWindowRect(h, out r) || r.R - r.L < 200 || r.B - r.T < 120)) return true; int p = Owner(h); if (p == 0 || p == Me) return true; string t = TitleOf(h), exe = PathOf(p), n = exe == "" ? "" : Bare(exe); if (t == "" || n == "" || Ours(n) || ClassOf(h) == "Progman" || Set("applicationframehost textinputhost shellexperiencehost searchhost startmenuexperiencehost lockapp").Contains(n)) return true; l.Add(new Vista { Wnd = h, Pid = p, Exe = exe, Title = t, Min = min }); return true; }); return l;
         }
 
         // ---------------- o nome ----------------

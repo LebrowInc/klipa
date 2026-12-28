@@ -59,7 +59,7 @@ Get-FileHash .\Instalar-Klipa-Editor.exe
 - Marca um momento com Alt+F8, para achar a jogada depois sem procurar
 - Em alguns jogos, marca as suas jogadas sozinho, se você ligar
 - Fecha uma partida e começa outra sem sair do jogo, com Alt+F7
-- Grava direto a tela inteira ou só um programa, com ou sem som, com Alt+F9
+- Grava direto a tela inteira ou só um programa, com ou sem som. Alt+F9 grava na hora o que está na sua frente
 - Só grava com um jogo aberto, e para sozinho quando ele fecha. Lançadores não contam
 - Se o driver da placa de vídeo cair, volta sozinho e salva o que já tinha gravado
 - Esconde a sua tela se você sair do jogo

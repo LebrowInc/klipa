@@ -104,7 +104,7 @@ namespace Klipa
             int a = 0, z = 0; while (a < rows.Count && a < want.Count && rows[a].Id == want[a].Id) a++; while (z < rows.Count - a && z < want.Count - a && rows[rows.Count - 1 - z].Id == want[want.Count - 1 - z].Id) z++; if (rows.Count - a - z > 40 || want.Count - a - z > 40) { rows.Clear(); list.ItemsSource = null; foreach (CapRow r in want) rows.Add(r); list.ItemsSource = rows; return; }
             while (rows.Count - z > a) rows.RemoveAt(a); for (int i = a; i < want.Count - z; i++) rows.Insert(i, want[i]);
         }
-        static T Left<T>(T e, double top = 0, double bottom = 0) where T : FrameworkElement { e.Width = Wide; e.HorizontalAlignment = HorizontalAlignment.Left; e.Margin = new Thickness(0, top, 0, bottom); return e; }
+        static FrameworkElement Left(FrameworkElement e, double top = 0, double bottom = 0) { e.Margin = new Thickness(0, top, 0, bottom); return Library.Slim(e, Wide); }
         void Build(bool any, bool down, bool hear)
         {
             Children.Clear(); body.Content = null; bar = null; list = null; StackPanel top = new StackPanel(); SetDock(top, Dock.Top); Children.Add(top); Children.Add(body);
@@ -177,14 +177,14 @@ namespace Klipa
     }
 
     /// <summary>A telinha que diz o que vai ser baixado, de quem é, e baixa se a pessoa aceitar.</summary>
-    public sealed class BaixarSheet : StackPanel
+    public sealed class BaixarSheet : StackPanel, IRodape
     {
-        readonly MainWindow win; readonly Titulo head = new Titulo("Legendas automáticas", 46); readonly StackPanel body = new StackPanel(); Faixa bar; TextBlock left; bool going;
-        public BaixarSheet(MainWindow w) { win = w; Margin = new Thickness(28, 22, 28, 24); Children.Add(head); Children.Add(body); win.Caps.Changed += Tick; if (Baixa.Busy) Running(); else About(); }
+        readonly MainWindow win; readonly Titulo head = new Titulo("Legendas automáticas", 46); readonly StackPanel body = new StackPanel(); readonly Border pe = new Border { Margin = new Thickness(28, 0, 28, 24) }; public FrameworkElement Rodape { get { return pe; } } Faixa bar; TextBlock left; bool going;
+        public BaixarSheet(MainWindow w) { win = w; Margin = new Thickness(28, 22, 28, 0); Children.Add(head); Children.Add(body); win.Caps.Changed += Tick; if (Baixa.Busy) Running(); else About(); }
         public void Closed() { win.Caps.Changed -= Tick; if (!Baixa.Busy && !Baixa.Has) { win.S.CapAsked = true; win.S.Save(); } }
         static void Go(string url) { try { Process.Start(url); } catch (Exception e) { Log.Write("abrir página", e); } }
         static TextBlock Link(string s, string url) { TextBlock t = U.T("", 14.5, "Text"); Hyperlink h = new Hyperlink(new Run(s)); h.SetResourceReference(TextElement.ForegroundProperty, "Text"); h.Click += delegate { Go(url); }; h.ToolTip = url; t.Inlines.Add(h); return t; }
-        void Foot_(params UIElement[] b) { StackPanel f = U.H(8, b); f.HorizontalAlignment = HorizontalAlignment.Right; f.Margin = new Thickness(0, 22, 0, 0); foreach (UIElement e in b) ((FrameworkElement)e).VerticalAlignment = VerticalAlignment.Center; body.Children.Add(f); }
+        void Foot_(params UIElement[] b) { StackPanel f = U.H(8, b); f.HorizontalAlignment = HorizontalAlignment.Right; f.Margin = new Thickness(0, 22, 0, 0); foreach (UIElement e in b) ((FrameworkElement)e).VerticalAlignment = VerticalAlignment.Center; pe.Child = f; }
         void About()
         {
             going = false; head.Text = "Legendas automáticas"; body.Children.Clear(); TextBlock say = U.T("O Klipa ouve o vídeo e escreve as falas. Para isso, baixa um reconhecedor de fala uma vez só.", 15, "Text"); say.Margin = new Thickness(0, 14, 0, 16); say.LineHeight = 22; body.Children.Add(say); Grid g = new Grid(); g.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(118) }); g.ColumnDefinitions.Add(new ColumnDefinition());

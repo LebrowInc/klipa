@@ -42,20 +42,20 @@ namespace Klipa
     }
 
     /// <summary>Mostra as pausas de um clipe antes de tirar. O desenho é o som dele: aceso o que fica, apagado o que sai.</summary>
-    public sealed class SilencioSheet : StackPanel
+    public sealed class SilencioSheet : StackPanel, IRodape
     {
         readonly MainWindow win; readonly Editor ed; readonly string id; readonly Clip ear; float[] nivel; bool[] fala; bool byTalk = true; double min = .6, folga = .12, sense = .4; List<double[]> cut = new List<double[]>(); volatile bool gone; double part; string bad;
         readonly Onda onda; readonly TextBlock say = U.T("", 22, "Text"), less = U.T("", 14, "Mut"); readonly Button go; readonly StackPanel knobs = new StackPanel(); readonly Klipa.Faixa bar = new Klipa.Faixa(6) { Margin = new Thickness(0, 10, 0, 0) };
-        public bool Ready { get { return byTalk ? fala != null : nivel != null; } } public List<double[]> Found { get { return cut; } }
+        public FrameworkElement Rodape { get; private set; } public bool Ready { get { return byTalk ? fala != null : nivel != null; } } public List<double[]> Found { get { return cut; } }
         public SilencioSheet(MainWindow w, Clip c)
         {
-            win = w; ed = w.Ed; id = c.Id; ear = Falado.Ouvir(ed.P, c); Margin = new Thickness(28, 22, 28, 24); Titulo head = new Titulo("Cortar silêncios", 42); Children.Add(head); onda = new Onda(this) { Height = 96, Margin = new Thickness(0, 18, 0, 0) }; Children.Add(onda); Children.Add(bar); say.FontWeight = FontWeights.Bold; say.Margin = new Thickness(0, 14, 0, 0); Children.Add(say); Children.Add(less);
-            FrameworkElement seg = U.Segment(new[] { "Quando ninguém fala", "Quando não há som" }, 0, i => { byTalk = i == 0; Knobs(); Calc(); }); seg.Margin = new Thickness(0, 18, 0, 10); Children.Add(seg); Children.Add(knobs); Knobs(); go = U.Btn("Cortar", Go, "Pill"); System.Windows.Automation.AutomationProperties.SetName(go, "Cortar silêncios agora"); StackPanel r = U.H(8, U.Btn("Cancelar", win.CloseSheet, "Quiet"), go); r.HorizontalAlignment = HorizontalAlignment.Right; r.Margin = new Thickness(0, 14, 0, 0); Children.Add(r); Calc(); Thread t = new Thread(Listen) { IsBackground = true, Priority = ThreadPriority.BelowNormal }; t.Start();
+            win = w; ed = w.Ed; Settings z = w.S; byTalk = z.SilFala; min = Math.Max(.2, Math.Min(3, z.SilMin)); folga = Math.Max(0, Math.Min(.5, z.SilFolga)); sense = Math.Max(0, Math.Min(1, z.SilSom)); id = c.Id; ear = Falado.Ouvir(ed.P, c); Margin = new Thickness(28, 22, 28, 0); Titulo head = new Titulo("Cortar silêncios", 42); Children.Add(head); onda = new Onda(this) { Height = 96, Margin = new Thickness(0, 18, 0, 0) }; Children.Add(onda); Children.Add(bar); say.FontWeight = FontWeights.Bold; say.Margin = new Thickness(0, 14, 0, 0); Children.Add(say); Children.Add(less);
+            FrameworkElement seg = U.Segment(new[] { "Quando ninguém fala", "Quando não há som" }, byTalk ? 0 : 1, i => { z.SilFala = byTalk = i == 0; Knobs(); Calc(); }); seg.Margin = new Thickness(0, 18, 0, 10); Children.Add(seg); Children.Add(knobs); Knobs(); go = U.Btn("Cortar", Go, "Pill"); System.Windows.Automation.AutomationProperties.SetName(go, "Cortar silêncios agora"); StackPanel r = U.H(8, U.Btn("Cancelar", win.CloseSheet, "Quiet"), go); r.HorizontalAlignment = HorizontalAlignment.Right; r.Margin = new Thickness(28, 14, 28, 24); Rodape = r; Calc(); Thread t = new Thread(Listen) { IsBackground = true, Priority = ThreadPriority.BelowNormal }; t.Start();
         }
         public void Closed() { gone = true; }
         void Knobs()
         {
-            knobs.Children.Clear(); if (!byTalk) knobs.Children.Add(new SliderRow("Sensibilidade", 0, 1, sense, .4, 100, "0", v => { sense = v; Calc(); })); knobs.Children.Add(new SliderRow("Pausa mínima", .2, 3, min, .6, 1, "0.0", v => { min = v; Calc(); })); knobs.Children.Add(new SliderRow("Folga", 0, .5, folga, .12, 1, "0.00", v => { folga = v; Calc(); }));
+            knobs.Children.Clear(); if (!byTalk) knobs.Children.Add(new SliderRow("Sensibilidade", 0, 1, sense, .4, 100, "0", v => { win.S.SilSom = sense = v; Calc(); })); knobs.Children.Add(new SliderRow("Pausa mínima", .2, 3, min, .6, 1, "0.0", v => { win.S.SilMin = min = v; Calc(); })); knobs.Children.Add(new SliderRow("Folga", 0, .5, folga, .12, 1, "0.00", v => { win.S.SilFolga = folga = v; Calc(); }));
         }
         void Tell(Action a) { Dispatcher.BeginInvoke(new Action(delegate { if (!gone) { a(); Calc(); } })); }
         void Listen()
